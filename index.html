@@ -2402,8 +2402,11 @@ async function startStore(){
   if("serviceWorker" in navigator && window.isSecureContext){navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(function(e){console.warn("Store app service worker registration:",e);});}
   if(!window.supabase) await loadSupabaseFallback();
   db=window.supabase.createClient(SB_URL,SB_KEY);
+  // Record the visit immediately after the Supabase client is ready.
+  // Do not wait for product/store loading: a slow or failed catalog request
+  // must not prevent the visitor counter from recording this page view.
+  void recordStoreVisit();
   await loadStore();
-  await recordStoreVisit();
     await refreshAdminNav();
   db.auth.onAuthStateChange(function(){setTimeout(refreshAdminNav,0)});
   if(location.hash==="#admin-login"){openAdmin()}
