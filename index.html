@@ -1421,7 +1421,7 @@ body.store-english .site-header .nav>.store-menu{right:auto!important;left:clamp
 <div class="overlay" id="adminModal"><div class="modal"><div class="modal-head"><h2>اسٹور ایڈمن پینل</h2><button class="close" onclick="closeModal('adminModal')">×</button></div><div id="adminLogin"><div class="admin-note">صرف اسٹور کے مجاز ایڈمن کا ای میل اور پاس ورڈ استعمال کریں۔</div><div class="field"><label>ایڈمن ای میل</label><input id="adminEmail" type="email" placeholder="آپ کا ای میل"></div><div class="field"><label>پاس ورڈ</label><input id="adminPassword" type="password" placeholder="محفوظ پاس ورڈ"></div><button class="wide" onclick="loginAdmin()">لاگ اِن کریں</button><button class="wide" style="background:#8b6b50" onclick="createAdminAccount()">نیا اکاؤنٹ بنائیں</button><div id="accessRequest" class="hidden"><p class="admin-note">اکاؤنٹ موجود ہے مگر ابھی ایڈمن اجازت نہیں ملی۔</p><button class="wide" onclick="requestAdminAccess()">ایڈمن اجازت کی درخواست بھیجیں</button></div></div>
 <div id="adminPanel" class="hidden"><div class="admin-tabs"><button class="filter active" onclick="adminTab('productsTab',this)">مصنوعات</button><button class="filter" onclick="adminTab('visitorStatsTab',this)">ویب سائٹ وزٹرز</button><button class="filter" onclick="adminTab('storeStatsTab',this)">اسٹور اعدادوشمار</button><button class="filter" onclick="adminTab('smsTab',this)">گاہکوں کو SMS</button><button class="filter" onclick="adminTab('settingsTab',this)">سیٹنگز</button><button class="filter" id="ordersTabButton" onclick="adminTab('ordersTab',this)">آرڈرز <span class="tab-count" id="newOrderTabCount">0</span></button><button class="filter" id="notificationsTabButton" onclick="adminTab('notificationsTab',this)">🔔 نوٹیفکیشن <span class="tab-count" id="unreadNotificationCount">0</span></button><button class="filter" id="feedbackTabButton" onclick="adminTab('feedbackTab',this)">فیڈبیک <span class="tab-count" id="newFeedbackCount">0</span></button><button class="filter" onclick="adminTab('teamTab',this)">ایڈمن ٹیم</button><button class="filter" id="emailTabButton" onclick="adminTab('emailTab',this)">📧 ای میل سبسکرائبرز <span class="tab-count" id="newsletterCount">0</span></button></div>
 <div id="storeStatsTab" class="hidden"><h3>اسٹور کے مجموعی اعدادوشمار</h3><p class="muted">یہ معلومات صرف ایڈمن پینل میں نظر آئیں گی۔</p><div class="growth-grid"><div class="growth-item"><span class="growth-number" id="adminGrowthOrders">—</span><span class="growth-label">مکمل آرڈرز</span></div><div class="growth-item"><span class="growth-number" id="adminGrowthCustomers">—</span><span class="growth-label">منفرد گاہک</span></div><div class="growth-item"><span class="growth-number" id="adminGrowthSuits">—</span><span class="growth-label">فروخت ہونے والے سوٹ</span></div><div class="growth-item"><span class="growth-number" id="adminGrowthFeedback">—</span><span class="growth-label">گاہکوں کے تاثرات</span></div></div><button class="smallbtn" type="button" onclick="renderAdminStoreStats()">اعدادوشمار تازہ کریں</button><p id="storeStatsStatus" class="muted" role="status" aria-live="polite"></p></div>
-<div id="visitorStatsTab" class="hidden"><h3>ویب سائٹ وزٹرز کی رپورٹ</h3><p class="muted">یہ اعداد و شمار گمنام وزٹس پر مشتمل ہیں؛ کسی وزٹر کا نام یا فون نمبر جمع نہیں ہوتا۔</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:14px 0"><div class="admin-item"><small>کل وزٹس</small><div id="visitorTotal" style="font-size:27px;font-weight:bold">—</div></div><div class="admin-item"><small>منفرد براؤزرز</small><div id="visitorUnique" style="font-size:27px;font-weight:bold">—</div></div><div class="admin-item"><small>آج کے وزٹس</small><div id="visitorToday" style="font-size:27px;font-weight:bold">—</div></div><div class="admin-item"><small>گزشتہ 7 دن</small><div id="visitorWeek" style="font-size:27px;font-weight:bold">—</div></div><div class="admin-item"><small>گزشتہ 30 دن</small><div id="visitorMonth" style="font-size:27px;font-weight:bold">—</div></div></div><button class="smallbtn" type="button" onclick="renderVisitorStats()">رپورٹ تازہ کریں</button><p id="visitorStatsStatus" class="muted" role="status" aria-live="polite"></p></div>
+<div id="visitorStatsTab" class="hidden"><h3>ویب سائٹ وزٹرز کی رپورٹ</h3><p class="muted">یہ اعداد و شمار گمنام وزٹس پر مشتمل ہیں؛ کسی وزٹر کا نام یا فون نمبر جمع نہیں ہوتا۔</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:14px 0"><div class="admin-item"><small>کل وزٹس</small><div id="visitorTotal" style="font-size:27px;font-weight:bold">—</div></div><div class="admin-item"><small>منفرد براؤزرز</small><div id="visitorUnique" style="font-size:27px;font-weight:bold">—</div></div><div class="admin-item"><small>آج کے وزٹس</small><div id="visitorToday" style="font-size:27px;font-weight:bold">—</div></div><div class="admin-item"><small>گزشتہ 7 دن</small><div id="visitorWeek" style="font-size:27px;font-weight:bold">—</div></div><div class="admin-item"><small>گزشتہ 30 دن</small><div id="visitorMonth" style="font-size:27px;font-weight:bold">—</div></div></div><button class="smallbtn" type="button" onclick="renderVisitorStats()">رپورٹ تازہ کریں</button><p id="visitorStatsStatus" class="muted" role="status" aria-live="polite"></p><h3>سوشل میڈیا سے آنے والے وزٹرز</h3><p class="muted">ہر پلیٹ فارم کا اپنا لنک کاپی کرکے اسی پلیٹ فارم پر شیئر کریں۔ نئے لنک سے آنے والے وزٹر الگ شمار ہوں گے۔</p><div id="socialTrafficRows"></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-top:12px"><button class="smallbtn" type="button" onclick="copySocialShareLink('facebook')">Facebook لنک کاپی کریں</button><button class="smallbtn" type="button" onclick="copySocialShareLink('tiktok')">TikTok لنک کاپی کریں</button><button class="smallbtn" type="button" onclick="copySocialShareLink('whatsapp')">WhatsApp لنک کاپی کریں</button><button class="smallbtn" type="button" onclick="copySocialShareLink('friendline')">Friend Line لنک کاپی کریں</button></div></div>
 <div id="productsTab"><h3>نئی پروڈکٹ شامل کریں</h3><div class="field"><label>سوٹ / فیبرک کی تصویر</label><input id="newImage" type="file" accept="image/jpeg,image/png,image/webp" multiple><small class="muted">ایک سوٹ کی زیادہ سے زیادہ 3 تصاویر منتخب کریں۔ پہلی تصویر فرنٹ پر نظر آئے گی۔</small></div><div class="field"><label>پروڈکٹ کا نام</label><input id="newName" placeholder="مثلاً پرنٹڈ لان سوٹ"></div><div class="field"><label>اصل قیمت (Original Price — روپے)</label><input id="newPrice" type="number" min="1" placeholder="مثلاً 5000"></div><div class="field"><label>ڈسکاؤنٹ کے بعد قیمت (Discounted Price — روپے، اختیاری)</label><input id="newDiscountedPrice" type="number" min="1" placeholder="مثلاً 4000"><small class="muted">ڈسکاؤنٹ نہ ہو تو یہ خانہ خالی چھوڑ دیں۔</small></div><div class="field"><label>دستیاب تعداد</label><input id="newStock" type="number" min="0" value="1"></div><div class="field"><label>کلیکشن / قسم</label><select id="newCategory"><option value="لان">لان کاٹن</option><option value="کاٹن">کاٹن</option><option value="Chenille">شنیل (Chenille)</option><option value="Bana Dora">بانا ڈورا (Bana Dora)</option><option value="Ready to Wear">ریڈی ٹو وئیر</option><option value="Hand Stitched">گھر کی سلی ہوئی کلیکشن</option><option value="Kids Wear">ننھے ستارے — بچوں کے سوٹ</option><option value="فارمل">فارمل</option><option value="کیمبرک">کیمبرک</option><option value="کھدر">کھدر</option></select></div><div class="field"><label>مختصر تعارف</label><textarea id="newDescription" placeholder="سوٹ کا مختصر اور دلکش تعارف"></textarea></div><div class="detail-fields"><h4>مکمل پروڈکٹ تفصیل</h4><div class="field"><label>فیبرک / کپڑے کی کوالٹی</label><input id="newFabricDetails" placeholder="مثلاً پریمیم لان کاٹن"></div><div class="field"><label>کڑھائی / کام کی تفصیل</label><input id="newWorkDetails" placeholder="مثلاً نفیس ایمبرائیڈری"></div><div class="field"><label>سوٹ میں شامل چیزیں</label><input id="newIncludesDetails" placeholder="مثلاً شرٹ + ٹراؤزر + دوپٹہ"></div><div class="field"><label>موسم / استعمال</label><input id="newSeasonDetails" placeholder="مثلاً گرمیوں اور روزمرہ استعمال کے لیے"></div><div class="field"><label>نمایاں خصوصیات (ہر لائن میں ایک)</label><textarea id="newHighlights" placeholder="آرام دہ فیبرک&#10;خوبصورت فنشنگ&#10;تقریبات کے لیے بہترین"></textarea></div></div><button class="wide" onclick="addProduct()">تصویر کے ساتھ پروڈکٹ شامل کریں</button><h3>موجودہ مصنوعات</h3><div class="field"><label>سوٹ نمبر یا نام سے تلاش کریں</label><input id="adminProductSearch" type="search" placeholder="مثلاً LR-A1B2C3D4 یا سوٹ کا نام" oninput="filterAdminProducts()"></div><div class="admin-list" id="adminProducts"></div></div>
 <div id="settingsTab" class="hidden"><div class="admin-note" id="homeVideoAdminBox" style="margin:16px 0;border:1px solid #b9955d;background:linear-gradient(135deg,#fffaf2,#f4e8d8);padding:14px;border-radius:12px">
 <h3 style="margin-top:0">🎬 ہوم اسکرین ویڈیو مینجمنٹ</h3>
@@ -2306,6 +2306,49 @@ function labelsForStatus(st){return {delivered:"ڈیلیور ہوگیا",shipped
 
 renderProducts();updateCount();
 
+function detectTrafficSource(){
+ const allowed=["facebook","tiktok","whatsapp","friendline"];
+ try{
+  const params=new URLSearchParams(location.search);
+  const tagged=(params.get("utm_source")||params.get("source")||params.get("src")||"").toLowerCase().replace(/[^a-z]/g,"");
+  if(allowed.includes(tagged))return tagged;
+  const ref=(document.referrer||"").toLowerCase();
+  if(/facebook|fb\.com|fb\.watch/.test(ref))return "facebook";
+  if(/tiktok/.test(ref))return "tiktok";
+  if(/whatsapp|wa\.me/.test(ref))return "whatsapp";
+  if(/friendline/.test(ref))return "friendline";
+  return ref?"other":"direct";
+ }catch(e){return "direct";}
+}
+function socialTrackingUrl(source){
+ const u=new URL(location.origin+location.pathname);
+ u.searchParams.set("utm_source",source);
+ u.searchParams.set("utm_medium","social");
+ u.searchParams.set("utm_campaign","libaas_e_rahat_share");
+ return u.toString();
+}
+async function copySocialShareLink(source){
+ const url=socialTrackingUrl(source);
+ try{
+  if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(url);alert("ٹریکنگ لنک کاپی ہوگیا۔ اسے "+source+" پر شیئر کریں۔");}
+  else{window.prompt("یہ لنک کاپی کرکے شیئر کریں:",url);}
+ }catch(e){window.prompt("یہ لنک کاپی کرکے شیئر کریں:",url);}
+}
+async function renderSocialTrafficReport(){
+ const box=document.getElementById("socialTrafficRows");
+ if(!box)return;
+ box.innerHTML="<p class='muted'>سوشل میڈیا رپورٹ لوڈ ہو رہی ہے…</p>";
+ const r=await db.rpc("get_store_visitor_sources");
+ if(r.error){box.innerHTML="<p class='muted'>سوشل میڈیا رپورٹ دستیاب نہیں: "+String(r.error.message||"")+" </p>";return;}
+ const rows=Array.isArray(r.data)?r.data:[];
+ const names={facebook:"Facebook",tiktok:"TikTok",whatsapp:"WhatsApp",friendline:"Friend Line",direct:"Direct / براہِ راست",other:"Other / دیگر"};
+ const by={};rows.forEach(x=>by[x.traffic_source]=x);
+ const order=["facebook","tiktok","whatsapp","friendline","direct","other"];
+ box.innerHTML=order.map(function(k){
+  const x=by[k]||{};
+  return "<div class='admin-item' style='display:flex;justify-content:space-between;gap:8px;align-items:center;margin:7px 0'><span>"+names[k]+"</span><strong>"+Number(x.total_visits||0).toLocaleString("en-PK")+" <small style='font-weight:normal'>وزٹس · "+Number(x.unique_browsers||0).toLocaleString("en-PK")+" براؤزر</small></strong></div>";
+ }).join("");
+}
 async function recordStoreVisit(){
  try{
   if(location.hash.indexOf("admin")!==-1)return;
@@ -2315,7 +2358,8 @@ async function recordStoreVisit(){
    localStorage.setItem("lr_visitor_id",visitorId);
   }
   const path=(location.pathname||"/").slice(0,160);
-  const result=await db.from("store_visits").insert({visitor_id:visitorId,page_path:path});
+  const trafficSource=detectTrafficSource();
+  const result=await db.from("store_visits").insert({visitor_id:visitorId,page_path:path,traffic_source:trafficSource});
   if(result.error)console.warn("Anonymous visit could not be recorded:",result.error.message);
  }catch(e){console.warn("Visitor tracking unavailable:",e);}
 }
@@ -2330,6 +2374,7 @@ async function renderVisitorStats(){
  [["visitorTotal","total_visits"],["visitorUnique","unique_visitors"],["visitorToday","today_visits"],["visitorWeek","last_7_days"],["visitorMonth","last_30_days"]].forEach(function(pair){
   const el=document.getElementById(pair[0]);if(el)el.textContent=Number(x[pair[1]]||0).toLocaleString("en-PK");
  });
+ await renderSocialTrafficReport();
  if(status)status.textContent="رپورٹ تازہ ہوگئی۔";
 }
 async function renderAdminStoreStats(){
