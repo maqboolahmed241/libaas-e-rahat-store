@@ -2310,7 +2310,7 @@ function detectTrafficSource(){
  const allowed=["facebook","tiktok","whatsapp","friendline"];
  try{
   const params=new URLSearchParams(location.search);
-  const tagged=(params.get("utm_source")||params.get("source")||"").toLowerCase().replace(/[^a-z]/g,"");
+  const tagged=(params.get("utm_source")||params.get("source")||params.get("src")||"").toLowerCase().replace(/[^a-z]/g,"");
   if(allowed.includes(tagged))return tagged;
   const ref=(document.referrer||"").toLowerCase();
   if(/facebook|fb\\.com|fb\\.watch/.test(ref))return "facebook";
