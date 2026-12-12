@@ -2313,9 +2313,9 @@ function detectTrafficSource(){
   const tagged=(params.get("utm_source")||params.get("source")||params.get("src")||"").toLowerCase().replace(/[^a-z]/g,"");
   if(allowed.includes(tagged))return tagged;
   const ref=(document.referrer||"").toLowerCase();
-  if(/facebook|fb\\.com|fb\\.watch/.test(ref))return "facebook";
+  if(/facebook|fb\.com|fb\.watch/.test(ref))return "facebook";
   if(/tiktok/.test(ref))return "tiktok";
-  if(/whatsapp|wa\\.me/.test(ref))return "whatsapp";
+  if(/whatsapp|wa\.me/.test(ref))return "whatsapp";
   if(/friendline/.test(ref))return "friendline";
   return ref?"other":"direct";
  }catch(e){return "direct";}
