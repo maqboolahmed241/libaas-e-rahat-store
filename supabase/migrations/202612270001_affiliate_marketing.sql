@@ -132,6 +132,18 @@ begin
   if matched_partner is null then
     return null;
   end if;
+
+  -- Reuse a recent click token for this partner to avoid needless rows on reloads.
+  select c.token into new_token
+  from public.affiliate_referral_clicks c
+  where c.partner_id = matched_partner
+    and c.created_at >= now() - interval '1 minute'
+  order by c.created_at desc
+  limit 1;
+  if new_token is not null then
+    return new_token;
+  end if;
+
   insert into public.affiliate_referral_clicks(partner_id)
   values (matched_partner) returning token into new_token;
   return new_token;
@@ -147,6 +159,7 @@ declare
   click_partner uuid;
   click_time timestamptz;
   partner_phone text;
+  allowed_days integer;
 begin
   new.affiliate_partner_id := null;
   new.affiliate_referral_at := null;
@@ -155,13 +168,15 @@ begin
     return new;
   end if;
 
+  select attribution_days into allowed_days
+  from public.affiliate_settings where id=1;
   select c.partner_id,c.created_at,p.phone
     into click_partner,click_time,partner_phone
   from public.affiliate_referral_clicks c
   join public.affiliate_partners p on p.user_id=c.partner_id
   where c.token=new.affiliate_referral_token
     and p.status='approved'
-    and c.created_at >= now()-interval '30 days'
+    and c.created_at >= now()-make_interval(days => coalesce(allowed_days,30))
     and c.created_at <= now();
 
   if click_partner is null
@@ -232,7 +247,13 @@ begin
       round(eligible_amount * coalesce(current_rate,5.00) / 100, 2),
       'available'
     )
-    on conflict (order_id) do nothing;
+    on conflict (order_id) do update
+      set status='available',
+          sale_amount_pkr=excluded.sale_amount_pkr,
+          commission_rate=excluded.commission_rate,
+          commission_amount_pkr=excluded.commission_amount_pkr
+      where affiliate_commissions.status='void'
+        and affiliate_commissions.amount_paid_pkr=0;
   elsif new.status in ('cancelled','returned','refunded') then
     update public.affiliate_commissions
        set status = case
