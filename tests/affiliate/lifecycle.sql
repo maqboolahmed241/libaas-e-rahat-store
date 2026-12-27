@@ -64,8 +64,19 @@ begin
     raise exception 'Partial payout accounting failed: paid %, status %',v_paid,v_status;
   end if;
 
+  -- A returned order with a partial payout must also be flagged for recovery.
+  update public.store_orders set status='returned' where id=v_order;
+  if (select status from public.affiliate_commissions where order_id=v_order) <> 'recovery_required'
+    then raise exception 'Partially paid returned commission must be flagged for recovery'; end if;
+
+  -- A fresh order tests full payout and full-paid reversal independently.
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,delivery_fee,currency_code,phone,affiliate_code,affiliate_referral_at)
+  values ('TEST-FULL-PAYOUT','pending',2000,0,500,'PKR','03009998888',v_code,now())
+  returning id into v_order;
+  update public.store_orders set status='delivered' where id=v_order;
+
   perform set_config('request.jwt.claim.sub', v_partner::text, true);
-  v_payout := public.request_affiliate_payout(60,'bank','Test Partner','TEST-IBAN-12345');
+  v_payout := public.request_affiliate_payout(100,'bank','Test Partner','TEST-IBAN-12345');
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   update public.affiliate_payout_requests set status='approved' where id=v_payout;
   update public.affiliate_payout_requests set status='paid' where id=v_payout;
@@ -75,7 +86,7 @@ begin
     raise exception 'Final payout settlement failed: paid %, status %',v_paid,v_status;
   end if;
 
-  -- Paid commission reversal must be flagged for manual recovery, not silently erased.
+  -- Fully paid commission reversal must be flagged for manual recovery.
   update public.store_orders set status='returned' where id=v_order;
   if (select status from public.affiliate_commissions where order_id=v_order) <> 'recovery_required'
     then raise exception 'Paid returned commission must be flagged for recovery'; end if;
