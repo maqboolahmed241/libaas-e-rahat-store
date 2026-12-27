@@ -33,7 +33,16 @@ on conflict (id) do nothing;
 alter table public.store_orders
   add column if not exists affiliate_code text,
   add column if not exists affiliate_referral_at timestamptz,
+  add column if not exists affiliate_referral_token uuid,
   add column if not exists affiliate_partner_id uuid references public.affiliate_partners(user_id) on delete set null;
+
+create table if not exists public.affiliate_referral_clicks (
+  token uuid primary key default gen_random_uuid(),
+  partner_id uuid not null references public.affiliate_partners(user_id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index if not exists affiliate_referral_clicks_partner_created_idx
+  on public.affiliate_referral_clicks(partner_id,created_at desc);
 
 create table if not exists public.affiliate_commissions (
   id uuid primary key default gen_random_uuid(),
@@ -107,36 +116,66 @@ create trigger affiliate_partner_registration_guard
 before insert on public.affiliate_partners
 for each row execute function public.affiliate_assign_referral_code();
 
+create or replace function public.record_affiliate_referral_click(requested_code text)
+returns uuid
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  matched_partner uuid;
+  new_token uuid;
+begin
+  select p.user_id into matched_partner
+  from public.affiliate_partners p
+  where upper(p.referral_code) = upper(btrim(coalesce(requested_code,'')))
+    and p.status = 'approved';
+  if matched_partner is null then
+    return null;
+  end if;
+  insert into public.affiliate_referral_clicks(partner_id)
+  values (matched_partner) returning token into new_token;
+  return new_token;
+end;
+$$;
+
 create or replace function public.affiliate_attach_order_referral()
 returns trigger
 language plpgsql security definer
 set search_path = public
 as $$
 declare
-  matched_partner uuid;
+  click_partner uuid;
+  click_time timestamptz;
+  partner_phone text;
 begin
   new.affiliate_partner_id := null;
-  if new.affiliate_code is null or btrim(new.affiliate_code) = '' then
+  new.affiliate_referral_at := null;
+  if new.affiliate_referral_token is null then
     new.affiliate_code := null;
-    new.affiliate_referral_at := null;
     return new;
   end if;
 
-  select p.user_id into matched_partner
-  from public.affiliate_partners p
-  where upper(p.referral_code) = upper(btrim(new.affiliate_code))
-    and p.status = 'approved'
-    and regexp_replace(coalesce(p.phone,''), '[^0-9]', '', 'g')
-        <> regexp_replace(coalesce(new.phone,''), '[^0-9]', '', 'g');
+  select c.partner_id,c.created_at,p.phone
+    into click_partner,click_time,partner_phone
+  from public.affiliate_referral_clicks c
+  join public.affiliate_partners p on p.user_id=c.partner_id
+  where c.token=new.affiliate_referral_token
+    and p.status='approved'
+    and c.created_at >= now()-interval '30 days'
+    and c.created_at <= now();
 
-  if matched_partner is not null then
-    new.affiliate_partner_id := matched_partner;
-    -- Never trust a browser-supplied timestamp; record server receipt time.
-    new.affiliate_referral_at := now();
-  else
+  if click_partner is null
+     or regexp_replace(coalesce(partner_phone,''),'[^0-9]','','g')
+        = regexp_replace(coalesce(new.phone,''),'[^0-9]','','g') then
     new.affiliate_code := null;
-    new.affiliate_referral_at := null;
+    new.affiliate_referral_token := null;
+    return new;
   end if;
+
+  select referral_code into new.affiliate_code
+  from public.affiliate_partners where user_id=click_partner;
+  new.affiliate_partner_id := click_partner;
+  new.affiliate_referral_at := click_time;
   return new;
 end;
 $$;
@@ -156,6 +195,7 @@ as $func$
 begin
   new.affiliate_code := old.affiliate_code;
   new.affiliate_referral_at := old.affiliate_referral_at;
+  new.affiliate_referral_token := old.affiliate_referral_token;
   new.affiliate_partner_id := old.affiliate_partner_id;
   return new;
 end;
@@ -365,6 +405,7 @@ alter table public.affiliate_partners enable row level security;
 alter table public.affiliate_settings enable row level security;
 alter table public.affiliate_commissions enable row level security;
 alter table public.affiliate_payout_requests enable row level security;
+alter table public.affiliate_referral_clicks enable row level security;
 
 drop policy if exists "Partners can register own affiliate profile" on public.affiliate_partners;
 create policy "Partners can register own affiliate profile"
@@ -418,6 +459,8 @@ on public.affiliate_payout_requests for all to authenticated
 using (public.affiliate_is_store_admin())
 with check (public.affiliate_is_store_admin());
 
+revoke all on function public.record_affiliate_referral_click(text) from public;
+grant execute on function public.record_affiliate_referral_click(text) to anon, authenticated;
 revoke all on function public.request_affiliate_payout(numeric,text,text,text) from public;
 grant execute on function public.request_affiliate_payout(numeric,text,text,text) to authenticated;
 revoke all on function public.affiliate_is_store_admin() from public;
