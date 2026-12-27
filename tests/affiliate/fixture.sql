@@ -7,7 +7,7 @@ as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
 
-do $$
+do $roles$
 begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then
     create role anon nologin;
@@ -19,7 +19,7 @@ begin
   if not exists (select 1 from pg_roles where rolname = 'service_role') then
     create role service_role nologin;
   end if;
-end $;
+end $roles$;
 
 create table public.store_admins (
   user_id uuid primary key references auth.users(id),
