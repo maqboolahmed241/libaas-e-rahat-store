@@ -98,5 +98,18 @@ begin
   if (select affiliate_partner_id from public.store_orders where id=v_order) is not null
     then raise exception 'Self-referral was not blocked'; end if;
 
+  -- Expired and future-dated referral timestamps must not attach.
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_at)
+  values ('TEST-EXPIRED','pending',1000,0,'PKR','03005556666',v_code,now()-interval '31 days')
+  returning id into v_order;
+  if (select affiliate_partner_id from public.store_orders where id=v_order) is not null
+    then raise exception 'Expired referral timestamp was accepted'; end if;
+
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_at)
+  values ('TEST-FUTURE','pending',1000,0,'PKR','03005557777',v_code,now()+interval '1 day')
+  returning id into v_order;
+  if (select affiliate_partner_id from public.store_orders where id=v_order) is not null
+    then raise exception 'Future referral timestamp was accepted'; end if;
+
   raise notice 'Affiliate lifecycle tests passed';
 end $$;
