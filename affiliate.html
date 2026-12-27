@@ -54,13 +54,32 @@ function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;",
 function setAuthMessage(t,b=false){msg("authMsg",t,b)}
 async function signup(){const email=$("email").value.trim(),password=$("password").value;if(!email||password.length<8)return setAuthMessage("درست ای میل اور کم از کم 8 حروف کا پاس ورڈ درج کریں۔",true);$("signupBtn").disabled=true;try{const r=await db.auth.signUp({email,password,options:{emailRedirectTo:location.href.split("#")[0]}});if(r.error)throw r.error;if(r.data.session){currentUser=r.data.user;await loadUser()}else setAuthMessage("اکاؤنٹ بن گیا ہے۔ ای میل میں تصدیقی لنک کھولیں، پھر لاگ اِن کریں۔")}catch(e){setAuthMessage("اکاؤنٹ نہیں بن سکا: "+e.message,true)}finally{$("signupBtn").disabled=false}}
 async function login(){const email=$("email").value.trim(),password=$("password").value;if(!email||!password)return setAuthMessage("ای میل اور پاس ورڈ درج کریں۔",true);$("loginBtn").disabled=true;try{const r=await db.auth.signInWithPassword({email,password});if(r.error)throw r.error;currentUser=r.data.user;await loadUser()}catch(e){setAuthMessage("لاگ اِن نہیں ہو سکا: "+e.message,true)}finally{$("loginBtn").disabled=false}}
-async function loadUser(){if(!currentUser)return;show("authCard",false);show("intro",false);show("signedCard",true);$("signedEmail").textContent=currentUser.email||"";const admin=await db.from("store_admins").select("user_id,role").eq("user_id",currentUser.id).maybeSingle();isAdmin=!!admin.data&&["owner","admin"].includes(String(admin.data.role||"").toLowerCase());if(admin.error)console.warn("Admin role check",admin.error.message);show("adminArea",isAdmin);
-const p=await db.from("affiliate_partners").select("*").eq("user_id",currentUser.id).maybeSingle();if(p.error){alert("Affiliate ڈیٹا بیس ابھی دستیاب نہیں۔ یہ صفحہ صرف Test Branch میں تیار ہے؛ Migration نافذ ہونے کے بعد کام کرے گا۔");return}partner=p.data;
-if(isAdmin)await loadAdmin();
-if(!partner){show("applyCard",true);return}
-if(partner.status==="pending"){show("pendingCard",true);return}
-if(partner.status==="rejected"||partner.status==="suspended"){show("rejectedCard",true);$("rejectedText").textContent=partner.status==="rejected"?"آپ کی درخواست منظور نہیں ہوئی۔ مزید معلومات کے لیے اسٹور سے رابطہ کریں۔":"آپ کا پارٹنر اکاؤنٹ عارضی طور پر معطل ہے۔";return}
-if(partner.status==="approved"){show("partnerArea",true);await loadPartner();}}
+let loadUserTask=Promise.resolve();
+async function loadUser(){
+ if(!currentUser)return;
+ loadUserTask=(async()=>{
+  ["applyCard","pendingCard","rejectedCard","partnerArea","adminArea"].forEach(id=>show(id,false));
+  show("authCard",false);show("intro",false);show("signedCard",true);
+  $("signedEmail").textContent=currentUser.email||"";
+  const admin=await db.from("store_admins").select("user_id,role").eq("user_id",currentUser.id).maybeSingle();
+  isAdmin=!!admin.data&&["owner","admin"].includes(String(admin.data.role||"").toLowerCase());
+  if(admin.error)console.warn("Admin role check",admin.error.message);
+  show("adminArea",isAdmin);
+  const p=await db.from("affiliate_partners").select("*").eq("user_id",currentUser.id).maybeSingle();
+  if(p.error){console.error("Affiliate profile load failed:",p.error);msg("authMsg","Affiliate ڈیٹا لوڈ نہیں ہوا۔ دوبارہ کوشش کریں۔",true);return}
+  partner=p.data;
+  if(isAdmin)await loadAdmin();
+  if(!partner){show("applyCard",true);return}
+  if(partner.status==="pending"){show("pendingCard",true);return}
+  if(partner.status==="rejected"||partner.status==="suspended"){
+   show("rejectedCard",true);
+   $("rejectedText").textContent=partner.status==="rejected"?"آپ کی درخواست منظور نہیں ہوئی۔ مزید معلومات کے لیے اسٹور سے رابطہ کریں۔":"آپ کا پارٹنر اکاؤنٹ عارضی طور پر معطل ہے۔";
+   return;
+  }
+  if(partner.status==="approved"){show("partnerArea",true);await loadPartner();}
+ })();
+ return loadUserTask;
+}
 async function apply(){if(!currentUser)return;const data={user_id:currentUser.id,full_name:$("fullName").value.trim(),phone:$("phone").value.trim(),payout_method:$("payoutMethod").value,payout_account_name:$("accountName").value.trim(),payout_account_number:$("accountNumber").value.trim(),status:"pending"};if(data.full_name.length<2||data.phone.replace(/\D/g,"").length<10||data.payout_account_name.length<2||data.payout_account_number.length<5)return msg("applyMsg","براہ کرم تمام معلومات درست درج کریں۔",true);$("applyBtn").disabled=true;try{const r=await db.from("affiliate_partners").insert(data).select().single();if(r.error)throw r.error;partner=r.data;show("applyCard",false);show("pendingCard",true)}catch(e){msg("applyMsg","درخواست جمع نہیں ہو سکی: "+e.message,true)}finally{$("applyBtn").disabled=false}}
 async function loadPartner(){const [comm,payouts,settings]=await Promise.all([db.from("affiliate_commissions").select("*").eq("partner_id",currentUser.id).order("created_at",{ascending:false}),db.from("affiliate_payout_requests").select("*").eq("partner_id",currentUser.id).order("requested_at",{ascending:false}),db.from("affiliate_settings").select("commission_rate,attribution_days").eq("id",1).maybeSingle()]);
 if(comm.error||payouts.error){console.warn(comm.error||payouts.error);return}
@@ -84,6 +103,17 @@ $("signupBtn").onclick=signup;$("loginBtn").onclick=login;$("applyBtn").onclick=
 $("copyLink").onclick=()=>navigator.clipboard.writeText($("refLink").textContent).then(()=>alert("ریفرل لنک کاپی ہوگیا۔")).catch(()=>alert("لنک کو منتخب کرکے کاپی کریں۔"));
 $("shareLink").onclick=()=>{const u=$("refLink").textContent;if(navigator.share)navigator.share({title:"Libaas-e-Rahat",text:"لباسِ راحت کے خوبصورت ملبوسات یہاں دیکھیں:",url:u}).catch(()=>{});else window.open("https://wa.me/?text="+encodeURIComponent("لباسِ راحت کے ملبوسات دیکھیں: "+u),"_blank")};
 $("logoutBtn").onclick=async()=>{await db.auth.signOut();location.reload()};
-db.auth.onAuthStateChange((_event,session)=>{if(session?.user){currentUser=session.user;loadUser()}});
-(async()=>{const {data}=await db.auth.getSession();if(data.session){currentUser=data.session.user;await loadUser()}else{const ref=new URLSearchParams(location.search).get("ref");if(ref){$("intro").insertAdjacentHTML("beforeend",'<p class="notice">آپ کو ایک پارٹنر کے لنک سے لباسِ راحت پر خوش آمدید۔ اکاؤنٹ بنا کر خریداری مکمل کریں۔</p>')}}})();
+db.auth.onAuthStateChange((_event,session)=>{
+ if(session?.user){currentUser=session.user;loadUser();}
+ else{currentUser=null;partner=null;isAdmin=false;["signedCard","applyCard","pendingCard","rejectedCard","partnerArea","adminArea"].forEach(id=>show(id,false));show("authCard",true);show("intro",true);}
+});
+(async()=>{
+ const {data,error}=await db.auth.getSession();
+ if(error){setAuthMessage("سیشن چیک نہیں ہوسکا: "+error.message,true);return;}
+ if(data.session){currentUser=data.session.user;await loadUser();}
+ else{
+  const ref=new URLSearchParams(location.search).get("ref");
+  if(ref)$("intro").insertAdjacentHTML("beforeend",'<p class="notice">آپ کو ایک پارٹنر کے لنک سے لباسِ راحت پر خوش آمدید۔ اکاؤنٹ بنا کر خریداری مکمل کریں۔</p>');
+ }
+})();
 </script></body></html>
