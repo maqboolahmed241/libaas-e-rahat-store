@@ -32,6 +32,7 @@ on conflict (id) do nothing;
 
 alter table public.store_orders
   add column if not exists affiliate_code text,
+  add column if not exists affiliate_referral_at timestamptz,
   add column if not exists affiliate_partner_id uuid references public.affiliate_partners(user_id) on delete set null;
 
 create table if not exists public.affiliate_commissions (
@@ -114,7 +115,12 @@ declare
   matched_partner uuid;
 begin
   new.affiliate_partner_id := null;
-  if new.affiliate_code is null or btrim(new.affiliate_code) = '' then
+  if new.affiliate_code is null or btrim(new.affiliate_code) = ''
+     or new.affiliate_referral_at is null
+     or new.affiliate_referral_at < now() - interval '30 days'
+     or new.affiliate_referral_at > now() + interval '5 minutes' then
+    new.affiliate_code := null;
+    new.affiliate_referral_at := null;
     return new;
   end if;
 
@@ -125,6 +131,9 @@ begin
 
   if matched_partner is not null then
     new.affiliate_partner_id := matched_partner;
+  else
+    new.affiliate_code := null;
+    new.affiliate_referral_at := null;
   end if;
   return new;
 end;
