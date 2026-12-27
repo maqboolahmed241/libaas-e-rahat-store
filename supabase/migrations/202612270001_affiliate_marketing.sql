@@ -45,7 +45,8 @@ create table if not exists public.affiliate_commissions (
   status text not null default 'available' check (status in ('available','paid','void')),
   created_at timestamptz not null default now(),
   paid_at timestamptz,
-  payout_reference text
+  payout_reference text,
+  amount_paid_pkr numeric(12,2) not null default 0 check (amount_paid_pkr >= 0)
 );
 
 create table if not exists public.affiliate_payout_requests (
@@ -242,25 +243,37 @@ begin
     remaining_amount := new.amount_pkr;
 
     for commission_row in
-      select id, commission_amount_pkr
+      select id, commission_amount_pkr, amount_paid_pkr
       from public.affiliate_commissions
-      where partner_id = new.partner_id and status = 'available'
+      where partner_id = new.partner_id
+        and status = 'available'
+        and amount_paid_pkr < commission_amount_pkr
       order by created_at, id
       for update
     loop
       exit when remaining_amount <= 0;
-      take_amount := least(commission_row.commission_amount_pkr, remaining_amount);
-      if take_amount = commission_row.commission_amount_pkr then
-        update public.affiliate_commissions
-           set status = 'paid', paid_at = now(), payout_reference = new.id::text
-         where id = commission_row.id;
-      else
-        -- Partial payouts are represented by the payout request; keep the
-        -- commission row available to avoid losing the un-paid remainder.
-        exit;
-      end if;
+      take_amount := least(
+        commission_row.commission_amount_pkr - commission_row.amount_paid_pkr,
+        remaining_amount
+      );
+      update public.affiliate_commissions
+         set amount_paid_pkr = amount_paid_pkr + take_amount,
+             status = case
+               when amount_paid_pkr + take_amount >= commission_amount_pkr then 'paid'
+               else 'available'
+             end,
+             paid_at = case
+               when amount_paid_pkr + take_amount >= commission_amount_pkr then now()
+               else paid_at
+             end,
+             payout_reference = new.id::text
+       where id = commission_row.id;
       remaining_amount := remaining_amount - take_amount;
     end loop;
+
+    if remaining_amount > 0 then
+      raise exception 'Payout exceeds remaining commission balance';
+    end if;
     new.processed_at := coalesce(new.processed_at, now());
     new.processed_by := coalesce(new.processed_by, (select auth.uid()));
   end if;
