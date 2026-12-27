@@ -1,0 +1,48 @@
+name: Affiliate migration tests
+
+on:
+  push:
+    branches: [feature/affiliate-marketing]
+    paths:
+      - "supabase/migrations/**"
+      - "tests/affiliate/**"
+      - ".github/workflows/affiliate-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+      - "tests/affiliate/**"
+      - ".github/workflows/affiliate-tests.yml"
+
+jobs:
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: affiliate_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d affiliate_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Prepare minimal Supabase-compatible schema
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d affiliate_test -v ON_ERROR_STOP=1 -f tests/affiliate/fixture.sql
+      - name: Apply affiliate migration to disposable database
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d affiliate_test -v ON_ERROR_STOP=1 -f supabase/migrations/202612270001_affiliate_marketing.sql
+      - name: Verify affiliate lifecycle, attribution, commissions and payouts
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d affiliate_test -v ON_ERROR_STOP=1 -f tests/affiliate/lifecycle.sql
