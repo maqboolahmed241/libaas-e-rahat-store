@@ -162,7 +162,7 @@ declare
 begin
   if new.status = 'delivered' and old.status is distinct from 'delivered'
      and new.affiliate_partner_id is not null
-     and new.currency_code = 'PKR' then
+     then
     select s.commission_rate into current_rate
     from public.affiliate_settings s where s.id = 1;
 
@@ -259,10 +259,19 @@ declare
   commission_row record;
   take_amount numeric(12,2);
 begin
-  if new.status = 'paid' and old.status is distinct from 'paid' then
-    if old.status not in ('approved') then
+  if new.status is distinct from old.status then
+    if old.status = 'paid' then
+      raise exception 'A paid payout cannot be changed';
+    elsif new.status = 'paid' and old.status <> 'approved' then
       raise exception 'Only an approved payout can be marked paid';
+    elsif old.status <> 'pending' and new.status in ('approved','rejected') then
+      raise exception 'Invalid payout status transition';
+    elsif old.status <> 'approved' and new.status = 'pending' then
+      raise exception 'Invalid payout status transition';
     end if;
+  end if;
+
+  if new.status = 'paid' and old.status is distinct from 'paid' then
     remaining_amount := new.amount_pkr;
 
     for commission_row in
