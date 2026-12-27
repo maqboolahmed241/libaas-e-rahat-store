@@ -116,10 +116,7 @@ declare
   matched_partner uuid;
 begin
   new.affiliate_partner_id := null;
-  if new.affiliate_code is null or btrim(new.affiliate_code) = ''
-     or new.affiliate_referral_at is null
-     or new.affiliate_referral_at < now() - interval '30 days'
-     or new.affiliate_referral_at > now() + interval '5 minutes' then
+  if new.affiliate_code is null or btrim(new.affiliate_code) = '' then
     new.affiliate_code := null;
     new.affiliate_referral_at := null;
     return new;
@@ -129,12 +126,13 @@ begin
   from public.affiliate_partners p
   where upper(p.referral_code) = upper(btrim(new.affiliate_code))
     and p.status = 'approved'
-    -- Block a direct self-referral using the partner's registered phone number.
     and regexp_replace(coalesce(p.phone,''), '[^0-9]', '', 'g')
         <> regexp_replace(coalesce(new.phone,''), '[^0-9]', '', 'g');
 
   if matched_partner is not null then
     new.affiliate_partner_id := matched_partner;
+    -- Never trust a browser-supplied timestamp; record server receipt time.
+    new.affiliate_referral_at := now();
   else
     new.affiliate_code := null;
     new.affiliate_referral_at := null;
