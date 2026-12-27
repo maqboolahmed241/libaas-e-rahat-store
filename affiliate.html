@@ -54,9 +54,12 @@ function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;",
 function setAuthMessage(t,b=false){msg("authMsg",t,b)}
 async function signup(){const email=$("email").value.trim(),password=$("password").value;if(!email||password.length<8)return setAuthMessage("درست ای میل اور کم از کم 8 حروف کا پاس ورڈ درج کریں۔",true);$("signupBtn").disabled=true;try{const r=await db.auth.signUp({email,password,options:{emailRedirectTo:location.href.split("#")[0]}});if(r.error)throw r.error;if(r.data.session){currentUser=r.data.user;await loadUser()}else setAuthMessage("اکاؤنٹ بن گیا ہے۔ ای میل میں تصدیقی لنک کھولیں، پھر لاگ اِن کریں۔")}catch(e){setAuthMessage("اکاؤنٹ نہیں بن سکا: "+e.message,true)}finally{$("signupBtn").disabled=false}}
 async function login(){const email=$("email").value.trim(),password=$("password").value;if(!email||!password)return setAuthMessage("ای میل اور پاس ورڈ درج کریں۔",true);$("loginBtn").disabled=true;try{const r=await db.auth.signInWithPassword({email,password});if(r.error)throw r.error;currentUser=r.data.user;await loadUser()}catch(e){setAuthMessage("لاگ اِن نہیں ہو سکا: "+e.message,true)}finally{$("loginBtn").disabled=false}}
-let loadUserTask=Promise.resolve();
+let loadUserTask=null,loadUserTaskId=null;
 async function loadUser(){
  if(!currentUser)return;
+ const uid=currentUser.id;
+ if(loadUserTask&&loadUserTaskId===uid)return loadUserTask;
+ loadUserTaskId=uid;
  loadUserTask=(async()=>{
   ["applyCard","pendingCard","rejectedCard","partnerArea","adminArea"].forEach(id=>show(id,false));
   show("authCard",false);show("intro",false);show("signedCard",true);
@@ -78,7 +81,8 @@ async function loadUser(){
   }
   if(partner.status==="approved"){show("partnerArea",true);await loadPartner();}
  })();
- return loadUserTask;
+ try{return await loadUserTask;}
+ finally{loadUserTask=null;loadUserTaskId=null;}
 }
 async function apply(){if(!currentUser)return;const data={user_id:currentUser.id,full_name:$("fullName").value.trim(),phone:$("phone").value.trim(),payout_method:$("payoutMethod").value,payout_account_name:$("accountName").value.trim(),payout_account_number:$("accountNumber").value.trim(),status:"pending"};if(data.full_name.length<2||data.phone.replace(/\D/g,"").length<10||data.payout_account_name.length<2||data.payout_account_number.length<5)return msg("applyMsg","براہ کرم تمام معلومات درست درج کریں۔",true);$("applyBtn").disabled=true;try{const r=await db.from("affiliate_partners").insert(data).select().single();if(r.error)throw r.error;partner=r.data;show("applyCard",false);show("pendingCard",true)}catch(e){msg("applyMsg","درخواست جمع نہیں ہو سکی: "+e.message,true)}finally{$("applyBtn").disabled=false}}
 async function loadPartner(){const [comm,payouts,settings]=await Promise.all([db.from("affiliate_commissions").select("*").eq("partner_id",currentUser.id).order("created_at",{ascending:false}),db.from("affiliate_payout_requests").select("*").eq("partner_id",currentUser.id).order("requested_at",{ascending:false}),db.from("affiliate_settings").select("commission_rate,attribution_days").eq("id",1).maybeSingle()]);
