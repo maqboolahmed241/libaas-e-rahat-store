@@ -1596,12 +1596,16 @@ function renderCart(){
 function changeQty(id,d){let p=products.find(function(x){return x.id===id});cart[id]=(cart[id]||0)+d;if(cart[id]<=0)delete cart[id];else if(p&&cart[id]>p.stock)cart[id]=p.stock;saveCart();updateCount();renderCart()}
 function closeModal(id){document.getElementById(id).classList.remove("show")}
 // Referral click is recorded by Supabase so the 30-day window cannot be reset by editing browser storage.
+let affiliateReferralCapture = Promise.resolve();
 async function captureAffiliateReferral(){
  try{
   const params=new URLSearchParams(window.location.search);
+  if(!params.has("ref"))return;
+  // A new referral URL replaces any previously stored partner attribution.
+  localStorage.removeItem("lr_affiliate_referral");
   const code=(params.get("ref")||"").trim().toUpperCase();
-  if(!/^LR[A-F0-9]{8}$/.test(code))return;
-  const {data,error}=await supabase.rpc("record_affiliate_referral_click",{requested_code:code});
+  if(!/^LR[A-F0-9]{8}$/.test(code)||!db)return;
+  const {data,error}=await db.rpc("record_affiliate_referral_click",{requested_code:code});
   if(error||!data)return;
   localStorage.setItem("lr_affiliate_referral",JSON.stringify({token:data,code:code}));
  }catch(e){console.warn("Affiliate referral capture unavailable:",e);}
@@ -1614,7 +1618,6 @@ async function getAffiliateReferralForOrder(){
   return {affiliate_code:saved.code,affiliate_referral_token:saved.token};
  }catch(e){return {};}
 }
-const affiliateReferralCapture = captureAffiliateReferral();
 
 async function submitOrder(ev){
  if(ev){ev.preventDefault();ev.stopPropagation();}
@@ -2469,6 +2472,8 @@ async function startStore(){
   if("serviceWorker" in navigator && window.isSecureContext){navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(function(e){console.warn("Store app service worker registration:",e);});}
   if(!window.supabase) await loadSupabaseFallback();
   db=window.supabase.createClient(SB_URL,SB_KEY);
+  // Capture referral only after the Supabase client is ready.
+  affiliateReferralCapture = captureAffiliateReferral();
   // Record the visit immediately after the Supabase client is ready.
   // Do not wait for product/store loading: a slow or failed catalog request
   // must not prevent the visitor counter from recording this page view.
