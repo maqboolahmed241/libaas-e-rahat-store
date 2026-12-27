@@ -56,6 +56,7 @@ async function signup(){const email=$("email").value.trim(),password=$("password
 async function login(){const email=$("email").value.trim(),password=$("password").value;if(!email||!password)return setAuthMessage("ای میل اور پاس ورڈ درج کریں۔",true);$("loginBtn").disabled=true;try{const r=await db.auth.signInWithPassword({email,password});if(r.error)throw r.error;currentUser=r.data.user;await loadUser()}catch(e){setAuthMessage("لاگ اِن نہیں ہو سکا: "+e.message,true)}finally{$("loginBtn").disabled=false}}
 async function loadUser(){if(!currentUser)return;show("authCard",false);show("intro",false);show("signedCard",true);$("signedEmail").textContent=currentUser.email||"";const admin=await db.from("store_admins").select("user_id,role").eq("user_id",currentUser.id).maybeSingle();isAdmin=!!admin.data;if(admin.error)console.warn("Admin role check",admin.error.message);show("adminArea",isAdmin);
 const p=await db.from("affiliate_partners").select("*").eq("user_id",currentUser.id).maybeSingle();if(p.error){alert("Affiliate ڈیٹا بیس ابھی دستیاب نہیں۔ یہ صفحہ صرف Test Branch میں تیار ہے؛ Migration نافذ ہونے کے بعد کام کرے گا۔");return}partner=p.data;
+if(isAdmin)await loadAdmin();
 if(!partner){show("applyCard",true);return}
 if(partner.status==="pending"){show("pendingCard",true);return}
 if(partner.status==="rejected"||partner.status==="suspended"){show("rejectedCard",true);$("rejectedText").textContent=partner.status==="rejected"?"آپ کی درخواست منظور نہیں ہوئی۔ مزید معلومات کے لیے اسٹور سے رابطہ کریں۔":"آپ کا پارٹنر اکاؤنٹ عارضی طور پر معطل ہے۔";return}
