@@ -364,9 +364,9 @@ grant execute on function public.request_affiliate_payout(numeric,text,text,text
 revoke all on function public.affiliate_is_store_admin() from public;
 grant execute on function public.affiliate_is_store_admin() to authenticated;
 
-grant select, insert on public.affiliate_partners to authenticated;
+grant select, insert, update on public.affiliate_partners to authenticated;
 grant select on public.affiliate_commissions to authenticated;
-grant select on public.affiliate_settings to authenticated;
-grant select on public.affiliate_payout_requests to authenticated;
+grant select, update on public.affiliate_settings to authenticated;
+grant select, update on public.affiliate_payout_requests to authenticated;
 
 commit;
