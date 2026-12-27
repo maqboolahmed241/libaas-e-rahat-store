@@ -2138,7 +2138,7 @@ function filterAdminOrdersByCountry(filter,button){
 function renderAdminOrdersList(){
  const el=document.getElementById("adminOrders");if(!el)return;
  const selected=storeOrders.filter(function(o){const country=String(o.shipping_country||"Pakistan").trim().toLowerCase();const intl=country!=="pakistan"&&country!=="pk";return adminOrderCountryFilter==="international"?intl:!intl;});
- const labels={pending:"نیا آرڈر",confirmed:"کنفرم — ڈیلیور نہیں ہوا",packed:"پیک ہوگیا — ڈیلیور نہیں ہوا",shipped:"بھیج دیا گیا — ڈیلیور نہیں ہوا",delivered:"ڈیلیور ہوگیا",cancelled:"منسوخ"};
+ const labels={pending:"نیا آرڈر",confirmed:"کنفرم — ڈیلیور نہیں ہوا",packed:"پیک ہوگیا — ڈیلیور نہیں ہوا",shipped:"بھیج دیا گیا — ڈیلیور نہیں ہوا",delivered:"ڈیلیور ہوگیا",cancelled:"منسوخ",returned:"واپس",refunded:"رقم واپس"};
  el.innerHTML=selected.map(function(o){
  const cls=o.status==="pending"?"order-new":["confirmed","packed","shipped"].includes(o.status)?"order-progress":o.status==="delivered"?"order-delivered":"";
  const badge=o.status==="pending"?'<span class="order-state new">● نیا آرڈر</span>':["confirmed","packed","shipped"].includes(o.status)?'<span class="order-state progress">● زیرِ تکمیل</span>':o.status==="delivered"?'<span class="order-state done">✓ ڈیلیور شدہ</span>':'<span class="order-state">'+esc(labels[o.status]||o.status)+'</span>';
@@ -2192,7 +2192,7 @@ function sendThankYouSMS(id){
 }
 function chooseOrderStatus(o,details){
  return new Promise(function(resolve){
-  const labels={pending:"نیا آرڈر",confirmed:"آرڈر کنفرم",packed:"پارسل پیک ہوگیا",shipped:"پارسل بھیج دیا گیا",delivered:"کسٹمر کو ڈیلیور ہوگیا",cancelled:"آرڈر منسوخ کریں"};
+  const labels={pending:"نیا آرڈر",confirmed:"آرڈر کنفرم",packed:"پارسل پیک ہوگیا",shipped:"پارسل بھیج دیا گیا",delivered:"کسٹمر کو ڈیلیور ہوگیا",cancelled:"آرڈر منسوخ کریں",returned:"آرڈر واپس ہوگیا",refunded:"رقم واپس کردی گئی"};
   const overlay=document.createElement("div");
   overlay.style.cssText="position:fixed;inset:0;z-index:99999;background:#160e0bd9;display:flex;align-items:center;justify-content:center;padding:16px";
   const panel=document.createElement("div");
@@ -2327,7 +2327,7 @@ function subscribeAdminNotifications(){
   renderAdminNotifications();
  }).subscribe();
 }
-function labelsForStatus(st){return {delivered:"ڈیلیور ہوگیا",shipped:"بھیج دیا گیا",packed:"پیک ہوگیا",confirmed:"کنفرم",pending:"نیا آرڈر",cancelled:"منسوخ"}[st]||st}
+function labelsForStatus(st){return {delivered:"ڈیلیور ہوگیا",shipped:"بھیج دیا گیا",packed:"پیک ہوگیا",confirmed:"کنفرم",pending:"نیا آرڈر",cancelled:"منسوخ",returned:"واپس ہوگیا",refunded:"رقم واپس کردی گئی"}[st]||st}
 
 renderProducts();updateCount();
 
@@ -3161,7 +3161,7 @@ async function lookupStoreOrder(){
   const steps=en?[["Order Received","We have received your order."],["Order Confirmed","Your order has been confirmed."],["Parcel Packed","Your outfit has been carefully packed."],["Shipped","Your parcel is on its way."],["Delivered to Your Doorstep","Your order has been delivered. Thank you!"]]:[["آرڈر موصول ہوگیا","آپ کا آرڈر ہمیں موصول ہوگیا ہے۔"],["آرڈر کنفرم ہوگیا","آپ کے آرڈر کی تصدیق ہوگئی ہے۔"],["پارسل پیک ہوگیا","آپ کا سوٹ احتیاط سے پیک کردیا گیا ہے۔"],["پارسل روانہ کر دیا گیا","آپ کا پارسل منزل کی طرف روانہ ہوچکا ہے۔"],["آپ کی دہلیز پر ڈیلیور ہوگیا","آپ کی خریداری مکمل ہوگئی۔ لباسِ راحت کا شکریہ!"]];
   const statusIndex={pending:0,confirmed:1,packed:2,shipped:3,delivered:4};
   const idx=statusIndex[o.status];
-  const cancelled=o.status==="cancelled";
+  const cancelled=["cancelled","returned","refunded"].includes(o.status);
   const stepHtml=steps.map((x,i)=>'<div class="tracking-step '+(!cancelled&&idx!==undefined&&i<idx?"done":!cancelled&&i===idx?"current":"")+'"><div class="tracking-step-icon">'+(!cancelled&&idx!==undefined&&i<idx?"✓":i+1)+'</div><div><b>'+x[0]+'</b><small>'+x[1]+'</small><span class="step-state">'+(!cancelled&&idx!==undefined&&i<idx?(en?"Completed":"مکمل"):!cancelled&&i===idx?(en?"Current stage":"موجودہ مرحلہ"):(en?"Upcoming":"ابھی باقی ہے"))+'</span></div></div>').join("");
   const date=o.created_at?new Date(o.created_at).toLocaleDateString("ur-PK"):"";
   result.innerHTML='<div class="tracking-order-meta"><b>آرڈر نمبر: '+String(o.order_no||"")+'</b><br><small>آرڈر کی تاریخ: '+date+'</small></div>'+(cancelled?'<div class="tracking-cancelled">آپ کا آرڈر منسوخ کر دیا گیا ہے۔ مزید معلومات کے لیے لباسِ راحت سے رابطہ کریں۔</div>':'<div style="text-align:center;font-weight:900;color:#9a7534;margin-bottom:8px">'+(idx===4?(en?"Congratulations! Your parcel has arrived 🌸":"مبارک ہو! آپ کا پارسل پہنچ گیا 🌸"):steps[idx??0][0])+'</div>'+stepHtml)+'<div style="border-top:1px solid #eadfd2;margin-top:12px;padding-top:12px"><b>'+(en?'Order Items':'آرڈر کی اشیاء')+'</b><div style="font-size:13px;line-height:1.9;margin-top:6px">'+(Array.isArray(o.items)?o.items.map(x=>String(x.name||"سوٹ")+" × "+Number(x.quantity||1)).join("<br>"):"")+'</div><b style="display:block;margin-top:8px">'+(en?"Total: ":"کل رقم: ")+Number(o.total||0).toLocaleString("en-PK")+' PKR</b></div>';
