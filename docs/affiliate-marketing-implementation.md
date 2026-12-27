@@ -25,12 +25,12 @@ Status: development branch only. This branch is not deployed to GitHub Pages and
 - A fixture creates only the minimal Supabase-compatible auth and store tables needed for the migration.
 - Lifecycle SQL checks pending registration, approved referral attachment, server-generated referral timestamps, immutable attribution, 5% commission calculation, unpaid cancellation reversal, partial and final payouts, paid-return recovery flags, and direct self-referral blocking.
 - These tests use synthetic records only; they do not connect to or write to the production Supabase project.
-- The latest run for each pushed test revision must pass before its changes are treated as database-tested. Browser-side 30-day local storage expiry is a convenience only; it is not a tamper-proof server-side 30-day attribution guarantee. A signed referral token/first-click server endpoint would be required for that stronger guarantee.
+- The latest run for each pushed test revision must pass before its changes are treated as database-tested. The storefront calls a server-side referral-click RPC. The database issues a UUID token and stores the click timestamp; checkout submits that token, and the database validates the approved partner and 30-day window using its own timestamp. Client-supplied timestamps and partner IDs are ignored.
 
 ## Implementation sequence
 1. Review the additive migration and storefront changes in this branch.
 2. Run the isolated PostgreSQL integration workflow and fix any failures.
-3. Add authorization/RLS tests and mobile/browser checks with dedicated test accounts.
+3. Add authorization/RLS tests and static JavaScript/referral-wiring checks. Live browser checks with dedicated test accounts still require an isolated Supabase test project and owner-provided test accounts.
 4. Review the diff and migration with the owner.
 5. Only after a separate explicit approval: take a production backup, apply the migration, deploy the branch, and verify rollback readiness.
 
