@@ -6,6 +6,8 @@ on:
     paths:
       - "supabase/migrations/**"
       - "tests/affiliate/**"
+      - "affiliate.html"
+      - "index.html"
       - ".github/workflows/affiliate-tests.yml"
   pull_request:
     branches: [main]
@@ -34,6 +36,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Check affiliate portal JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          html = Path("affiliate.html").read_text()
+          start = html.rfind("<script")
+          script = html[html.find(">", start) + 1:html.rfind("</script>")]
+          Path("/tmp/affiliate-portal.js").write_text(script)
+          PY
+          node --check /tmp/affiliate-portal.js
       - name: Prepare minimal Supabase-compatible schema
         env:
           PGPASSWORD: postgres
