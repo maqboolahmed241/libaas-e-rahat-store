@@ -31,5 +31,13 @@ create table public.store_orders (
   delivery_fee numeric(12,2) not null default 0,
   total numeric(12,2) not null default 0,
   currency_code text not null default 'PKR',
-  phone text
+  phone text,
+  items jsonb not null default '[]'::jsonb,
+  stock_deducted boolean not null default false
+);
+
+create table public.products (
+  id uuid primary key default gen_random_uuid(),
+  stock integer not null default 0,
+  updated_at timestamptz not null default now()
 );
