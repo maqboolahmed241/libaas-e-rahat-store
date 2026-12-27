@@ -118,5 +118,14 @@ begin
   if (select affiliate_partner_id from public.store_orders where id=v_order) is distinct from v_partner
     then raise exception 'Attribution changed after order creation'; end if;
 
+  -- A server-issued click token older than 30 days must not attach.
+  v_token := public.record_affiliate_referral_click(v_code);
+  update public.affiliate_referral_clicks set created_at=now()-interval '31 days' where token=v_token;
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_token)
+  values ('TEST-EXPIRED-TOKEN','pending',1000,0,'PKR','03005558888',v_code,v_token)
+  returning id into v_order;
+  if (select affiliate_partner_id from public.store_orders where id=v_order) is not null
+    then raise exception 'Expired server referral token was accepted'; end if;
+
   raise notice 'Affiliate lifecycle tests passed';
 end $$;
