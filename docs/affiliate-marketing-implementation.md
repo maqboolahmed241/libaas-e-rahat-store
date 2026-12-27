@@ -23,9 +23,9 @@ Status: development branch only. This branch is not deployed to GitHub Pages and
 ## Automated validation added
 - A GitHub Actions workflow provisions a disposable PostgreSQL 16 database on each relevant branch update.
 - A fixture creates only the minimal Supabase-compatible auth and store tables needed for the migration.
-- Lifecycle SQL checks pending registration, approved referral attachment, immutable attribution, 5% commission calculation, unpaid cancellation reversal, partial and final payouts, paid-return recovery flags, and direct self-referral blocking.
+- Lifecycle SQL checks pending registration, approved referral attachment, server-generated referral timestamps, immutable attribution, 5% commission calculation, unpaid cancellation reversal, partial and final payouts, paid-return recovery flags, and direct self-referral blocking.
 - These tests use synthetic records only; they do not connect to or write to the production Supabase project.
-- The test workflow still needs a successful run before this work can be described as database-tested.
+- The latest run for each pushed test revision must pass before its changes are treated as database-tested. Browser-side 30-day local storage expiry is a convenience only; it is not a tamper-proof server-side 30-day attribution guarantee. A signed referral token/first-click server endpoint would be required for that stronger guarantee.
 
 ## Implementation sequence
 1. Review the additive migration and storefront changes in this branch.
