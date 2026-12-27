@@ -102,3 +102,28 @@ end $$;
 
 reset role;
 reset request.jwt.claim.sub;
+
+-- Verify that anonymous users cannot read private affiliate records and that
+-- authenticated users cannot write ledger rows or invoke payout as anonymous.
+do $$
+begin
+  if has_table_privilege('anon','public.affiliate_partners','select')
+     or has_table_privilege('anon','public.affiliate_commissions','select')
+     or has_table_privilege('anon','public.affiliate_payout_requests','select') then
+    raise exception 'Anonymous role unexpectedly has direct read access to affiliate records';
+  end if;
+
+  if has_table_privilege('authenticated','public.affiliate_commissions','insert')
+     or has_table_privilege('authenticated','public.affiliate_commissions','update')
+     or has_table_privilege('authenticated','public.affiliate_commissions','delete') then
+    raise exception 'Authenticated role unexpectedly has direct write access to commission ledger';
+  end if;
+
+  if has_function_privilege('anon','public.request_affiliate_payout(numeric,text,text,text)','execute') then
+    raise exception 'Anonymous role unexpectedly can request affiliate payouts';
+  end if;
+
+  if not has_function_privilege('anon','public.record_affiliate_referral_click(text)','execute') then
+    raise exception 'Anonymous role must be able to record a valid public referral click';
+  end if;
+end $$;
