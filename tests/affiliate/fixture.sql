@@ -25,7 +25,7 @@ create table public.store_admins (
 create table public.store_orders (
   id uuid primary key default gen_random_uuid(),
   order_no text not null,
-  status text not null default 'pending',
+  status text not null default 'pending' check (status in ('pending','confirmed','packed','shipped','delivered','cancelled','returned','refunded')),
   subtotal numeric(12,2) not null default 0,
   discount_amount numeric(12,2) not null default 0,
   delivery_fee numeric(12,2) not null default 0,
