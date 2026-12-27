@@ -23,6 +23,7 @@ begin
     select 1 from public.affiliate_partners where user_id=v_partner and status='pending'
   ) then raise exception 'New partner must start pending'; end if;
 
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
   update public.affiliate_partners set status='approved' where user_id=v_partner;
 
   perform set_config('request.jwt.claim.sub', v_customer::text, true);
