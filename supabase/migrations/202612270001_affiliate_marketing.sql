@@ -73,6 +73,10 @@ create table if not exists public.affiliate_payout_requests (
   admin_note text
 );
 
+-- Prevent duplicate partner accounts using the same normalized mobile number.
+create unique index if not exists affiliate_partners_phone_unique_idx
+  on public.affiliate_partners (regexp_replace(phone, '[^0-9]', '', 'g'));
+
 create index if not exists affiliate_partners_status_idx on public.affiliate_partners(status);
 create index if not exists affiliate_commissions_partner_status_idx on public.affiliate_commissions(partner_id,status);
 create index if not exists affiliate_payout_requests_partner_status_idx on public.affiliate_payout_requests(partner_id,status);
