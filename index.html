@@ -1606,14 +1606,15 @@ async function captureAffiliateReferral(){
   localStorage.setItem("lr_affiliate_referral",JSON.stringify({token:data,code:code}));
  }catch(e){console.warn("Affiliate referral capture unavailable:",e);}
 }
-function getAffiliateReferralForOrder(){
+async function getAffiliateReferralForOrder(){
  try{
+  await affiliateReferralCapture;
   const saved=JSON.parse(localStorage.getItem("lr_affiliate_referral")||"null");
   if(!saved||!/^LR[A-F0-9]{8}$/.test(saved.code||"")||!/^[0-9a-f-]{36}$/i.test(saved.token||""))return {};
   return {affiliate_code:saved.code,affiliate_referral_token:saved.token};
  }catch(e){return {};}
 }
-captureAffiliateReferral();
+const affiliateReferralCapture = captureAffiliateReferral();
 
 async function submitOrder(ev){
  if(ev){ev.preventDefault();ev.stopPropagation();}
@@ -1650,7 +1651,7 @@ async function submitOrder(ev){
   btn.disabled=true;btn.dataset.busy="1";btn.textContent="آرڈر محفوظ ہو رہا ہے…";
   if(note){note.style.display="block";note.style.color="";note.textContent="براہ کرم انتظار کریں، آپ کا آرڈر محفوظ کیا جا رہا ہے۔";}
   let receiptPath="";if(method==="online"){const ext=receiptFile.name.split(".").pop().toLowerCase();receiptPath="receipts/"+Date.now()+"-"+crypto.randomUUID()+"."+ext;const upload=await db.storage.from("payment-receipts").upload(receiptPath,receiptFile,{contentType:receiptFile.type,upsert:false});if(upload.error)return showError("رسید اپلوڈ نہیں ہوئی: "+upload.error.message);}
-  const affiliateReferral=getAffiliateReferralForOrder();
+  const affiliateReferral=await getAffiliateReferralForOrder();
   const payload={...affiliateReferral,customer_language:(document.documentElement.lang==="en"?"en":"ur"),customer_name:name,phone:phone,area:area,address:address,items:selected,subtotal:subtotal,discount_code:appliedDiscount?.code||null,discount_amount:discountAmount,delivery_fee:deliveryFee,total:total,status:"pending",payment_method:method,payment_status:method==="online"?"pending_verification":"unpaid",payment_reference:method==="online"?(account.service+" | "+account.number+" | "+reference):"",payment_receipt_path:receiptPath||null,shipping_country:intl?intl.country:"Pakistan",currency_code:currency,exchange_rate_pkr:rate,subtotal_currency:subtotalCurrency,delivery_fee_currency:deliveryFeeCurrency,total_currency:totalCurrency};
   const result=await db.from("store_orders").insert(payload);
   if(result.error){console.error("Order insert failed:",result.error);return showError("آرڈر محفوظ نہیں ہوا: "+(result.error.message||"سرور کی خرابی")+". آپ کی معلومات اسی اسکرین پر موجود ہیں؛ دوبارہ کوشش کریں۔");}
