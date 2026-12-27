@@ -46,3 +46,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d affiliate_test -v ON_ERROR_STOP=1 -f tests/affiliate/lifecycle.sql
+      - name: Verify row-level security and role isolation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d affiliate_test -v ON_ERROR_STOP=1 -f tests/affiliate/rls.sql
