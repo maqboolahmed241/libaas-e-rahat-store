@@ -1595,25 +1595,22 @@ function renderCart(){
 }
 function changeQty(id,d){let p=products.find(function(x){return x.id===id});cart[id]=(cart[id]||0)+d;if(cart[id]<=0)delete cart[id];else if(p&&cart[id]>p.stock)cart[id]=p.stock;saveCart();updateCount();renderCart()}
 function closeModal(id){document.getElementById(id).classList.remove("show")}
-// Affiliate referral capture: stored locally for up to 30 days; server-side trigger validates code and timestamp.
-function captureAffiliateReferral(){
+// Referral click is recorded by Supabase so the 30-day window cannot be reset by editing browser storage.
+async function captureAffiliateReferral(){
  try{
   const params=new URLSearchParams(window.location.search);
   const code=(params.get("ref")||"").trim().toUpperCase();
-  if(/^LR[A-F0-9]{8}$/.test(code)){
-   localStorage.setItem("lr_affiliate_referral",JSON.stringify({code:code,clicked_at:new Date().toISOString()}));
-  }
+  if(!/^LR[A-F0-9]{8}$/.test(code))return;
+  const {data,error}=await supabase.rpc("record_affiliate_referral_click",{requested_code:code});
+  if(error||!data)return;
+  localStorage.setItem("lr_affiliate_referral",JSON.stringify({token:data,code:code}));
  }catch(e){console.warn("Affiliate referral capture unavailable:",e);}
 }
 function getAffiliateReferralForOrder(){
  try{
-  const raw=localStorage.getItem("lr_affiliate_referral");
-  if(!raw)return {};
-  const saved=JSON.parse(raw),clicked=Date.parse(saved.clicked_at);
-  if(!saved||!/^LR[A-F0-9]{8}$/.test(saved.code||"")||!Number.isFinite(clicked)||Date.now()-clicked>30*24*60*60*1000||clicked>Date.now()+5*60*1000){
-   localStorage.removeItem("lr_affiliate_referral");return {};
-  }
-  return {affiliate_code:saved.code,affiliate_referral_at:new Date(clicked).toISOString()};
+  const saved=JSON.parse(localStorage.getItem("lr_affiliate_referral")||"null");
+  if(!saved||!/^LR[A-F0-9]{8}$/.test(saved.code||"")||!/^[0-9a-f-]{36}$/i.test(saved.token||""))return {};
+  return {affiliate_code:saved.code,affiliate_referral_token:saved.token};
  }catch(e){return {};}
 }
 captureAffiliateReferral();
