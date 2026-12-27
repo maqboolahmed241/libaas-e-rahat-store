@@ -147,9 +147,24 @@ drop trigger if exists store_orders_affiliate_referral_update on public.store_or
 create trigger store_orders_affiliate_referral
 before insert on public.store_orders
 for each row execute function public.affiliate_attach_order_referral();
+
+-- Referral attribution is immutable after order creation.
+create or replace function public.affiliate_preserve_order_referral()
+returns trigger
+language plpgsql
+set search_path = public
+as $
+begin
+  new.affiliate_code := old.affiliate_code;
+  new.affiliate_referral_at := old.affiliate_referral_at;
+  new.affiliate_partner_id := old.affiliate_partner_id;
+  return new;
+end;
+$;
+
 create trigger store_orders_affiliate_referral_update
-before update of affiliate_code on public.store_orders
-for each row execute function public.affiliate_attach_order_referral();
+before update on public.store_orders
+for each row execute function public.affiliate_preserve_order_referral();
 
 create or replace function public.affiliate_record_delivered_order()
 returns trigger
