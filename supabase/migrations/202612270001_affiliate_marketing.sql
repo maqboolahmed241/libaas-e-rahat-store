@@ -76,6 +76,7 @@ as $$
   select exists (
     select 1 from public.store_admins a
     where a.user_id = (select auth.uid())
+      and lower(coalesce(a.role,'')) in ('owner','admin')
   );
 $$;
 
@@ -194,7 +195,7 @@ begin
       'available'
     )
     on conflict (order_id) do nothing;
-  elsif new.status in ('cancelled','returned','refunded') and old.status = 'delivered' then
+  elsif new.status in ('cancelled','returned','refunded') then
     update public.affiliate_commissions
        set status = case
          when status = 'paid' or amount_paid_pkr > 0 then 'recovery_required'
@@ -242,6 +243,10 @@ begin
   end if;
   if requested_method not in ('easypaisa','jazzcash','bank') then
     raise exception 'Unsupported payout method';
+  end if;
+  if requested_account_name is null or char_length(btrim(requested_account_name)) not between 2 and 100
+     or requested_account_number is null or char_length(btrim(requested_account_number)) not between 5 and 80 then
+    raise exception 'Enter valid payout account details';
   end if;
 
   select coalesce(sum(c.commission_amount_pkr - c.amount_paid_pkr),0) into available_amount
@@ -335,6 +340,28 @@ drop trigger if exists affiliate_payout_mark_paid on public.affiliate_payout_req
 create trigger affiliate_payout_mark_paid
 before update of status on public.affiliate_payout_requests
 for each row execute function public.affiliate_finalize_paid_payout();
+
+-- A payout request's amount and destination are fixed at submission time.
+create or replace function public.affiliate_preserve_payout_request()
+returns trigger
+language plpgsql
+set search_path = public
+as $payout$
+begin
+  new.partner_id := old.partner_id;
+  new.amount_pkr := old.amount_pkr;
+  new.payout_method := old.payout_method;
+  new.account_name := old.account_name;
+  new.account_number := old.account_number;
+  new.requested_at := old.requested_at;
+  return new;
+end;
+$payout$;
+
+drop trigger if exists affiliate_payout_request_immutable on public.affiliate_payout_requests;
+create trigger affiliate_payout_request_immutable
+before update on public.affiliate_payout_requests
+for each row execute function public.affiliate_preserve_payout_request();
 
 alter table public.affiliate_partners enable row level security;
 alter table public.affiliate_settings enable row level security;
