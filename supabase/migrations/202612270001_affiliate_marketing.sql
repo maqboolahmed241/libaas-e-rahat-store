@@ -43,7 +43,7 @@ create table if not exists public.affiliate_commissions (
   sale_amount_pkr numeric(12,2) not null check (sale_amount_pkr >= 0),
   commission_rate numeric(5,2) not null check (commission_rate between 0 and 50),
   commission_amount_pkr numeric(12,2) not null check (commission_amount_pkr >= 0),
-  status text not null default 'available' check (status in ('available','paid','void')),
+  status text not null default 'available' check (status in ('available','paid','void','recovery_required')),
   created_at timestamptz not null default now(),
   paid_at timestamptz,
   payout_reference text,
@@ -161,7 +161,8 @@ declare
   eligible_amount numeric(12,2);
 begin
   if new.status = 'delivered' and old.status is distinct from 'delivered'
-     and new.affiliate_partner_id is not null then
+     and new.affiliate_partner_id is not null
+     and new.currency_code = 'PKR' then
     select s.commission_rate into current_rate
     from public.affiliate_settings s where s.id = 1;
 
@@ -180,8 +181,8 @@ begin
     on conflict (order_id) do nothing;
   elsif new.status in ('cancelled','returned','refunded') and old.status = 'delivered' then
     update public.affiliate_commissions
-       set status = 'void'
-     where order_id = new.id and status <> 'paid';
+       set status = case when status = 'paid' then 'recovery_required' else 'void' end
+     where order_id = new.id;
   end if;
   return new;
 end;
@@ -259,6 +260,9 @@ declare
   take_amount numeric(12,2);
 begin
   if new.status = 'paid' and old.status is distinct from 'paid' then
+    if old.status not in ('approved') then
+      raise exception 'Only an approved payout can be marked paid';
+    end if;
     remaining_amount := new.amount_pkr;
 
     for commission_row in
