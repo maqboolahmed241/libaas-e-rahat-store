@@ -153,14 +153,14 @@ create or replace function public.affiliate_preserve_order_referral()
 returns trigger
 language plpgsql
 set search_path = public
-as $
+as $func$
 begin
   new.affiliate_code := old.affiliate_code;
   new.affiliate_referral_at := old.affiliate_referral_at;
   new.affiliate_partner_id := old.affiliate_partner_id;
   return new;
 end;
-$;
+$func$;
 
 create trigger store_orders_affiliate_referral_update
 before update on public.store_orders
