@@ -56,7 +56,9 @@ declare
   v_stock integer;
 begin
   if auth.uid() is null or not exists (
-    select 1 from public.store_admins a where a.user_id = auth.uid()
+    select 1 from public.store_admins a
+    where a.user_id = auth.uid()
+      and lower(coalesce(a.role,'')) in ('owner','admin')
   ) then
     raise exception 'صرف مجاز ایڈمن آرڈر کا اسٹیٹس تبدیل کر سکتا ہے';
   end if;
