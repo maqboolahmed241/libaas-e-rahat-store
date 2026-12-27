@@ -196,7 +196,10 @@ begin
     on conflict (order_id) do nothing;
   elsif new.status in ('cancelled','returned','refunded') and old.status = 'delivered' then
     update public.affiliate_commissions
-       set status = case when status = 'paid' then 'recovery_required' else 'void' end
+       set status = case
+         when status = 'paid' or amount_paid_pkr > 0 then 'recovery_required'
+         else 'void'
+       end
      where order_id = new.id;
   end if;
   return new;
