@@ -1,0 +1,90 @@
+do $$
+declare
+  v_partner uuid := gen_random_uuid();
+  v_customer uuid := gen_random_uuid();
+  v_admin uuid := gen_random_uuid();
+  v_code text;
+  v_order uuid;
+  v_commission numeric(12,2);
+  v_payout uuid;
+  v_status text;
+  v_paid numeric(12,2);
+begin
+  insert into auth.users(id) values (v_partner),(v_customer),(v_admin);
+  insert into public.store_admins(user_id, role) values (v_admin,'owner');
+
+  perform set_config('request.jwt.claim.sub', v_partner::text, true);
+  insert into public.affiliate_partners(
+    user_id, full_name, phone, payout_method, payout_account_name, payout_account_number
+  ) values (v_partner,'Test Partner','03001234567','easypaisa','Test Partner','03001234567')
+  returning referral_code into v_code;
+
+  if not exists (
+    select 1 from public.affiliate_partners where user_id=v_partner and status='pending'
+  ) then raise exception 'New partner must start pending'; end if;
+
+  update public.affiliate_partners set status='approved' where user_id=v_partner;
+
+  perform set_config('request.jwt.claim.sub', v_customer::text, true);
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,delivery_fee,currency_code,phone,affiliate_code,affiliate_referral_at)
+  values ('TEST-VOID','pending',2000,200,300,'PKR','03009998888',v_code,now())
+  returning id into v_order;
+
+  if (select affiliate_partner_id from public.store_orders where id=v_order) is distinct from v_partner
+    then raise exception 'Valid approved referral was not attached'; end if;
+
+  -- A later checkout update cannot replace the original attribution.
+  update public.store_orders set affiliate_code=null, affiliate_partner_id=null where id=v_order;
+  if (select affiliate_partner_id from public.store_orders where id=v_order) is distinct from v_partner
+    then raise exception 'Referral attribution changed after order creation'; end if;
+
+  update public.store_orders set status='delivered' where id=v_order;
+  select commission_amount_pkr into v_commission from public.affiliate_commissions where order_id=v_order;
+  if v_commission <> 90 then raise exception 'Expected 5%% of PKR 1,800 = 90; got %',v_commission; end if;
+
+  update public.store_orders set status='cancelled' where id=v_order;
+  if (select status from public.affiliate_commissions where order_id=v_order) <> 'void'
+    then raise exception 'Unpaid commission should be void after cancellation'; end if;
+
+  -- New order: test partial payout and then full settlement.
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,delivery_fee,currency_code,phone,affiliate_code,affiliate_referral_at)
+  values ('TEST-PAYOUT','pending',2000,0,500,'PKR','03009998888',v_code,now())
+  returning id into v_order;
+  update public.store_orders set status='delivered' where id=v_order;
+
+  perform set_config('request.jwt.claim.sub', v_partner::text, true);
+  v_payout := public.request_affiliate_payout(40,'easypaisa','Test Partner','03001234567');
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.affiliate_payout_requests set status='approved' where id=v_payout;
+  update public.affiliate_payout_requests set status='paid' where id=v_payout;
+  select amount_paid_pkr,status into v_paid,v_status
+    from public.affiliate_commissions where order_id=v_order;
+  if v_paid <> 40 or v_status <> 'available' then
+    raise exception 'Partial payout accounting failed: paid %, status %',v_paid,v_status;
+  end if;
+
+  perform set_config('request.jwt.claim.sub', v_partner::text, true);
+  v_payout := public.request_affiliate_payout(60,'bank','Test Partner','TEST-IBAN-12345');
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.affiliate_payout_requests set status='approved' where id=v_payout;
+  update public.affiliate_payout_requests set status='paid' where id=v_payout;
+  select amount_paid_pkr,status into v_paid,v_status
+    from public.affiliate_commissions where order_id=v_order;
+  if v_paid <> 100 or v_status <> 'paid' then
+    raise exception 'Final payout settlement failed: paid %, status %',v_paid,v_status;
+  end if;
+
+  -- Paid commission reversal must be flagged for manual recovery, not silently erased.
+  update public.store_orders set status='returned' where id=v_order;
+  if (select status from public.affiliate_commissions where order_id=v_order) <> 'recovery_required'
+    then raise exception 'Paid returned commission must be flagged for recovery'; end if;
+
+  -- Self-referral must not attach.
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_at)
+  values ('TEST-SELF','pending',1000,0,'PKR','03001234567',v_code,now())
+  returning id into v_order;
+  if (select affiliate_partner_id from public.store_orders where id=v_order) is not null
+    then raise exception 'Self-referral was not blocked'; end if;
+
+  raise notice 'Affiliate lifecycle tests passed';
+end $$;
