@@ -1,0 +1,341 @@
+-- Libaas-e-Rahat Affiliate Marketing
+-- Prepared for isolated branch review only. DO NOT apply to the live Supabase project
+-- until the migration and frontend are reviewed and the owner explicitly approves.
+begin;
+
+create extension if not exists pgcrypto;
+
+create table if not exists public.affiliate_partners (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  full_name text not null check (char_length(btrim(full_name)) between 2 and 100),
+  phone text not null check (char_length(regexp_replace(phone, '[^0-9]', '', 'g')) between 10 and 15),
+  status text not null default 'pending' check (status in ('pending','approved','rejected','suspended')),
+  referral_code text not null unique,
+  payout_method text not null check (payout_method in ('easypaisa','jazzcash','bank')),
+  payout_account_name text not null check (char_length(btrim(payout_account_name)) between 2 and 100),
+  payout_account_number text not null check (char_length(btrim(payout_account_number)) between 5 and 80),
+  created_at timestamptz not null default now(),
+  reviewed_at timestamptz,
+  reviewed_by uuid references auth.users(id)
+);
+
+create table if not exists public.affiliate_settings (
+  id integer primary key default 1 check (id = 1),
+  commission_rate numeric(5,2) not null default 5.00 check (commission_rate between 0 and 50),
+  attribution_days integer not null default 30 check (attribution_days between 1 and 90),
+  updated_at timestamptz not null default now(),
+  updated_by uuid references auth.users(id)
+);
+insert into public.affiliate_settings (id, commission_rate, attribution_days)
+values (1, 5.00, 30)
+on conflict (id) do nothing;
+
+alter table public.store_orders
+  add column if not exists affiliate_code text,
+  add column if not exists affiliate_partner_id uuid references public.affiliate_partners(user_id) on delete set null;
+
+create table if not exists public.affiliate_commissions (
+  id uuid primary key default gen_random_uuid(),
+  partner_id uuid not null references public.affiliate_partners(user_id) on delete restrict,
+  order_id uuid not null unique references public.store_orders(id) on delete restrict,
+  order_no text not null,
+  sale_amount_pkr numeric(12,2) not null check (sale_amount_pkr >= 0),
+  commission_rate numeric(5,2) not null check (commission_rate between 0 and 50),
+  commission_amount_pkr numeric(12,2) not null check (commission_amount_pkr >= 0),
+  status text not null default 'available' check (status in ('available','paid','void')),
+  created_at timestamptz not null default now(),
+  paid_at timestamptz,
+  payout_reference text
+);
+
+create table if not exists public.affiliate_payout_requests (
+  id uuid primary key default gen_random_uuid(),
+  partner_id uuid not null references public.affiliate_partners(user_id) on delete restrict,
+  amount_pkr numeric(12,2) not null check (amount_pkr > 0),
+  payout_method text not null check (payout_method in ('easypaisa','jazzcash','bank')),
+  account_name text not null check (char_length(btrim(account_name)) between 2 and 100),
+  account_number text not null check (char_length(btrim(account_number)) between 5 and 80),
+  status text not null default 'pending' check (status in ('pending','approved','rejected','paid')),
+  requested_at timestamptz not null default now(),
+  processed_at timestamptz,
+  processed_by uuid references auth.users(id),
+  admin_note text
+);
+
+create index if not exists affiliate_partners_status_idx on public.affiliate_partners(status);
+create index if not exists affiliate_commissions_partner_status_idx on public.affiliate_commissions(partner_id,status);
+create index if not exists affiliate_payout_requests_partner_status_idx on public.affiliate_payout_requests(partner_id,status);
+
+create or replace function public.affiliate_is_store_admin()
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.store_admins a
+    where a.user_id = (select auth.uid())
+  );
+$$;
+
+create or replace function public.affiliate_assign_referral_code()
+returns trigger
+language plpgsql
+set search_path = public, extensions
+as $$
+declare
+  candidate text;
+begin
+  loop
+    candidate := 'LR' || upper(substr(encode(gen_random_bytes(6), 'hex'), 1, 8));
+    exit when not exists (
+      select 1 from public.affiliate_partners p where p.referral_code = candidate
+    );
+  end loop;
+  new.referral_code := candidate;
+  new.status := 'pending';
+  new.reviewed_at := null;
+  new.reviewed_by := null;
+  return new;
+end;
+$$;
+
+drop trigger if exists affiliate_partner_registration_guard on public.affiliate_partners;
+create trigger affiliate_partner_registration_guard
+before insert on public.affiliate_partners
+for each row execute function public.affiliate_assign_referral_code();
+
+create or replace function public.affiliate_attach_order_referral()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  matched_partner uuid;
+begin
+  new.affiliate_partner_id := null;
+  if new.affiliate_code is null or btrim(new.affiliate_code) = '' then
+    return new;
+  end if;
+
+  select p.user_id into matched_partner
+  from public.affiliate_partners p
+  where upper(p.referral_code) = upper(btrim(new.affiliate_code))
+    and p.status = 'approved';
+
+  if matched_partner is not null then
+    new.affiliate_partner_id := matched_partner;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists store_orders_affiliate_referral on public.store_orders;
+create trigger store_orders_affiliate_referral
+before insert or update of affiliate_code on public.store_orders
+for each row execute function public.affiliate_attach_order_referral();
+
+create or replace function public.affiliate_record_delivered_order()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  current_rate numeric(5,2);
+  eligible_amount numeric(12,2);
+begin
+  if new.status = 'delivered' and old.status is distinct from 'delivered'
+     and new.affiliate_partner_id is not null then
+    select s.commission_rate into current_rate
+    from public.affiliate_settings s where s.id = 1;
+
+    eligible_amount := greatest(0, coalesce(new.subtotal,0) - coalesce(new.discount_amount,0));
+
+    insert into public.affiliate_commissions (
+      partner_id, order_id, order_no, sale_amount_pkr,
+      commission_rate, commission_amount_pkr, status
+    )
+    values (
+      new.affiliate_partner_id, new.id, new.order_no, eligible_amount,
+      coalesce(current_rate,5.00),
+      round(eligible_amount * coalesce(current_rate,5.00) / 100, 2),
+      'available'
+    )
+    on conflict (order_id) do nothing;
+  elsif new.status = 'cancelled' and old.status = 'delivered' then
+    update public.affiliate_commissions
+       set status = 'void'
+     where order_id = new.id and status <> 'paid';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists store_orders_affiliate_commission on public.store_orders;
+create trigger store_orders_affiliate_commission
+after update of status on public.store_orders
+for each row execute function public.affiliate_record_delivered_order();
+
+create or replace function public.request_affiliate_payout(
+  requested_amount numeric,
+  requested_method text,
+  requested_account_name text,
+  requested_account_number text
+)
+returns uuid
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  partner_status text;
+  available_amount numeric(12,2);
+  reserved_amount numeric(12,2);
+  new_request_id uuid;
+begin
+  select p.status into partner_status
+  from public.affiliate_partners p
+  where p.user_id = (select auth.uid());
+
+  if partner_status is distinct from 'approved' then
+    raise exception 'Affiliate account is not approved';
+  end if;
+  if requested_amount is null or requested_amount <= 0 then
+    raise exception 'Enter a valid payout amount';
+  end if;
+  if requested_method not in ('easypaisa','jazzcash','bank') then
+    raise exception 'Unsupported payout method';
+  end if;
+
+  select coalesce(sum(c.commission_amount_pkr),0) into available_amount
+  from public.affiliate_commissions c
+  where c.partner_id = (select auth.uid()) and c.status = 'available';
+
+  select coalesce(sum(r.amount_pkr),0) into reserved_amount
+  from public.affiliate_payout_requests r
+  where r.partner_id = (select auth.uid()) and r.status in ('pending','approved');
+
+  if requested_amount > available_amount - reserved_amount then
+    raise exception 'Requested amount exceeds available commission';
+  end if;
+
+  insert into public.affiliate_payout_requests (
+    partner_id, amount_pkr, payout_method, account_name, account_number
+  ) values (
+    (select auth.uid()), requested_amount, requested_method,
+    btrim(requested_account_name), btrim(requested_account_number)
+  ) returning id into new_request_id;
+
+  return new_request_id;
+end;
+$$;
+
+create or replace function public.affiliate_finalize_paid_payout()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  remaining_amount numeric(12,2);
+  commission_row record;
+  take_amount numeric(12,2);
+begin
+  if new.status = 'paid' and old.status is distinct from 'paid' then
+    remaining_amount := new.amount_pkr;
+
+    for commission_row in
+      select id, commission_amount_pkr
+      from public.affiliate_commissions
+      where partner_id = new.partner_id and status = 'available'
+      order by created_at, id
+      for update
+    loop
+      exit when remaining_amount <= 0;
+      take_amount := least(commission_row.commission_amount_pkr, remaining_amount);
+      if take_amount = commission_row.commission_amount_pkr then
+        update public.affiliate_commissions
+           set status = 'paid', paid_at = now(), payout_reference = new.id::text
+         where id = commission_row.id;
+      else
+        -- Partial payouts are represented by the payout request; keep the
+        -- commission row available to avoid losing the un-paid remainder.
+        exit;
+      end if;
+      remaining_amount := remaining_amount - take_amount;
+    end loop;
+    new.processed_at := coalesce(new.processed_at, now());
+    new.processed_by := coalesce(new.processed_by, (select auth.uid()));
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists affiliate_payout_mark_paid on public.affiliate_payout_requests;
+create trigger affiliate_payout_mark_paid
+before update of status on public.affiliate_payout_requests
+for each row execute function public.affiliate_finalize_paid_payout();
+
+alter table public.affiliate_partners enable row level security;
+alter table public.affiliate_settings enable row level security;
+alter table public.affiliate_commissions enable row level security;
+alter table public.affiliate_payout_requests enable row level security;
+
+drop policy if exists "Partners can register own affiliate profile" on public.affiliate_partners;
+create policy "Partners can register own affiliate profile"
+on public.affiliate_partners for insert to authenticated
+with check (user_id = (select auth.uid()) and status = 'pending');
+
+drop policy if exists "Partners can read own affiliate profile" on public.affiliate_partners;
+create policy "Partners can read own affiliate profile"
+on public.affiliate_partners for select to authenticated
+using (user_id = (select auth.uid()));
+
+drop policy if exists "Store admins manage affiliate partners" on public.affiliate_partners;
+create policy "Store admins manage affiliate partners"
+on public.affiliate_partners for all to authenticated
+using (public.affiliate_is_store_admin())
+with check (public.affiliate_is_store_admin());
+
+drop policy if exists "Partners read own affiliate commissions" on public.affiliate_commissions;
+create policy "Partners read own affiliate commissions"
+on public.affiliate_commissions for select to authenticated
+using (partner_id = (select auth.uid()));
+
+drop policy if exists "Store admins manage affiliate commissions" on public.affiliate_commissions;
+create policy "Store admins manage affiliate commissions"
+on public.affiliate_commissions for all to authenticated
+using (public.affiliate_is_store_admin())
+with check (public.affiliate_is_store_admin());
+
+drop policy if exists "Store admins manage affiliate settings" on public.affiliate_settings;
+create policy "Store admins manage affiliate settings"
+on public.affiliate_settings for all to authenticated
+using (public.affiliate_is_store_admin())
+with check (public.affiliate_is_store_admin());
+
+drop policy if exists "Partners can read affiliate settings" on public.affiliate_settings;
+create policy "Partners can read affiliate settings"
+on public.affiliate_settings for select to authenticated
+using (exists (
+  select 1 from public.affiliate_partners p
+  where p.user_id = (select auth.uid()) and p.status = 'approved'
+));
+
+drop policy if exists "Partners read own payout requests" on public.affiliate_payout_requests;
+create policy "Partners read own payout requests"
+on public.affiliate_payout_requests for select to authenticated
+using (partner_id = (select auth.uid()));
+
+drop policy if exists "Store admins manage payout requests" on public.affiliate_payout_requests;
+create policy "Store admins manage payout requests"
+on public.affiliate_payout_requests for all to authenticated
+using (public.affiliate_is_store_admin())
+with check (public.affiliate_is_store_admin());
+
+revoke all on function public.request_affiliate_payout(numeric,text,text,text) from public;
+grant execute on function public.request_affiliate_payout(numeric,text,text,text) to authenticated;
+
+grant select, insert on public.affiliate_partners to authenticated;
+grant select on public.affiliate_commissions to authenticated;
+grant select on public.affiliate_settings to authenticated;
+grant select on public.affiliate_payout_requests to authenticated;
+
+commit;
