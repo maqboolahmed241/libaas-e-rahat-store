@@ -36,6 +36,59 @@ alter table public.store_orders
   add column if not exists affiliate_referral_token uuid,
   add column if not exists affiliate_partner_id uuid references public.affiliate_partners(user_id) on delete set null;
 
+-- The storefront supports explicit return/refund statuses so returned orders
+-- can be excluded from commissions without overloading the cancelled state.
+alter table public.store_orders drop constraint if exists store_orders_status_check;
+alter table public.store_orders add constraint store_orders_status_check
+  check (status in ('pending','confirmed','packed','shipped','delivered','cancelled','returned','refunded'));
+
+-- Keep the existing admin-only status workflow while allowing return/refund states.
+create or replace function public.admin_set_order_status(p_order_id uuid, p_status text)
+returns table(order_id uuid, new_status text, stock_was_deducted boolean)
+language plpgsql security definer
+set search_path = public
+as $function$
+declare
+  v_order public.store_orders%rowtype;
+  v_item jsonb;
+  v_product_id uuid;
+  v_qty integer;
+  v_stock integer;
+begin
+  if auth.uid() is null or not exists (
+    select 1 from public.store_admins a where a.user_id = auth.uid()
+  ) then
+    raise exception 'صرف مجاز ایڈمن آرڈر کا اسٹیٹس تبدیل کر سکتا ہے';
+  end if;
+  if p_status not in ('pending','confirmed','packed','shipped','delivered','cancelled','returned','refunded') then
+    raise exception 'آرڈر اسٹیٹس درست نہیں';
+  end if;
+  select * into v_order from public.store_orders where id = p_order_id for update;
+  if not found then raise exception 'آرڈر نہیں ملا'; end if;
+
+  if p_status = 'delivered' and not v_order.stock_deducted then
+    for v_item in select value from jsonb_array_elements(v_order.items)
+    loop
+      v_product_id := nullif(v_item->>'product_id','')::uuid;
+      v_qty := greatest(1, coalesce((v_item->>'quantity')::integer,1));
+      if v_product_id is not null then
+        select stock into v_stock from public.products where id = v_product_id for update;
+        if not found then raise exception 'آرڈر میں شامل ایک پروڈکٹ اب موجود نہیں'; end if;
+        if v_stock < v_qty then
+          raise exception 'اس پروڈکٹ کا موجودہ اسٹاک آرڈر کی مقدار سے کم ہے۔ پہلے اسٹاک درست کریں، پھر ڈیلیور کریں۔';
+        end if;
+        update public.products set stock = stock - v_qty, updated_at = now() where id = v_product_id;
+      end if;
+    end loop;
+    update public.store_orders set status = p_status, stock_deducted = true where id = p_order_id;
+    v_order.stock_deducted := true;
+  else
+    update public.store_orders set status = p_status where id = p_order_id;
+  end if;
+  return query select p_order_id, p_status, v_order.stock_deducted;
+end;
+$function$;
+
 create table if not exists public.affiliate_referral_clicks (
   token uuid primary key default gen_random_uuid(),
   partner_id uuid not null references public.affiliate_partners(user_id) on delete cascade,
