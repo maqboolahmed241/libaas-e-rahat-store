@@ -341,6 +341,9 @@ declare
   commission_row record;
   take_amount numeric(12,2);
 begin
+  -- Serialize settlement with new payout requests for the same partner.
+  perform pg_advisory_xact_lock(hashtextextended(new.partner_id::text, 0));
+
   if new.status is distinct from old.status then
     if old.status = 'paid' then
       raise exception 'A paid payout cannot be changed';
