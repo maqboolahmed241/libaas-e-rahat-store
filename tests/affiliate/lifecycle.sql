@@ -98,18 +98,19 @@ begin
   if (select affiliate_partner_id from public.store_orders where id=v_order) is not null
     then raise exception 'Self-referral was not blocked'; end if;
 
-  -- Expired and future-dated referral timestamps must not attach.
+  -- Client timestamps are ignored; server records the actual order insertion time.
   insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_at)
-  values ('TEST-EXPIRED','pending',1000,0,'PKR','03005556666',v_code,now()-interval '31 days')
+  values ('TEST-TIMESTAMP','pending',1000,0,'PKR','03005556666',v_code,now()-interval '31 days')
   returning id into v_order;
-  if (select affiliate_partner_id from public.store_orders where id=v_order) is not null
-    then raise exception 'Expired referral timestamp was accepted'; end if;
+  if (select affiliate_partner_id from public.store_orders where id=v_order) is distinct from v_partner
+    then raise exception 'Valid approved referral was rejected due to a client timestamp'; end if;
+  if (select affiliate_referral_at from public.store_orders where id=v_order) < now()-interval '1 minute'
+     or (select affiliate_referral_at from public.store_orders where id=v_order) > now()+interval '1 minute'
+    then raise exception 'Referral timestamp was not replaced with server time'; end if;
 
-  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_at)
-  values ('TEST-FUTURE','pending',1000,0,'PKR','03005557777',v_code,now()+interval '1 day')
-  returning id into v_order;
-  if (select affiliate_partner_id from public.store_orders where id=v_order) is not null
-    then raise exception 'Future referral timestamp was accepted'; end if;
+  update public.store_orders set affiliate_code='LRINVALID1' where id=v_order;
+  if (select affiliate_partner_id from public.store_orders where id=v_order) is distinct from v_partner
+    then raise exception 'Attribution changed after order creation'; end if;
 
   raise notice 'Affiliate lifecycle tests passed';
 end $$;
