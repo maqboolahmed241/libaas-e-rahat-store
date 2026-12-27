@@ -1,6 +1,7 @@
 do $$
 declare
   v_partner uuid := gen_random_uuid();
+  v_token uuid;
   v_customer uuid := gen_random_uuid();
   v_admin uuid := gen_random_uuid();
   v_code text;
@@ -27,8 +28,9 @@ begin
   update public.affiliate_partners set status='approved' where user_id=v_partner;
 
   perform set_config('request.jwt.claim.sub', v_customer::text, true);
-  insert into public.store_orders(order_no,status,subtotal,discount_amount,delivery_fee,currency_code,phone,affiliate_code,affiliate_referral_at)
-  values ('TEST-VOID','pending',2000,200,300,'PKR','03009998888',v_code,now())
+  v_token := public.record_affiliate_referral_click(v_code);
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,delivery_fee,currency_code,phone,affiliate_code,affiliate_referral_at,affiliate_referral_token)
+  values ('TEST-VOID','pending',2000,200,300,'PKR','03009998888',v_code,now(),v_token)
   returning id into v_order;
 
   if (select affiliate_partner_id from public.store_orders where id=v_order) is distinct from v_partner
@@ -48,8 +50,9 @@ begin
     then raise exception 'Unpaid commission should be void after cancellation'; end if;
 
   -- New order: test partial payout and then full settlement.
-  insert into public.store_orders(order_no,status,subtotal,discount_amount,delivery_fee,currency_code,phone,affiliate_code,affiliate_referral_at)
-  values ('TEST-PAYOUT','pending',2000,0,500,'PKR','03009998888',v_code,now())
+  v_token := public.record_affiliate_referral_click(v_code);
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,delivery_fee,currency_code,phone,affiliate_code,affiliate_referral_at,affiliate_referral_token)
+  values ('TEST-PAYOUT','pending',2000,0,500,'PKR','03009998888',v_code,now(),v_token)
   returning id into v_order;
   update public.store_orders set status='delivered' where id=v_order;
 
@@ -70,8 +73,9 @@ begin
     then raise exception 'Partially paid returned commission must be flagged for recovery'; end if;
 
   -- A fresh order tests full payout and full-paid reversal independently.
-  insert into public.store_orders(order_no,status,subtotal,discount_amount,delivery_fee,currency_code,phone,affiliate_code,affiliate_referral_at)
-  values ('TEST-FULL-PAYOUT','pending',2000,0,500,'PKR','03009998888',v_code,now())
+  v_token := public.record_affiliate_referral_click(v_code);
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,delivery_fee,currency_code,phone,affiliate_code,affiliate_referral_at,affiliate_referral_token)
+  values ('TEST-FULL-PAYOUT','pending',2000,0,500,'PKR','03009998888',v_code,now(),v_token)
   returning id into v_order;
   update public.store_orders set status='delivered' where id=v_order;
 
@@ -92,15 +96,17 @@ begin
     then raise exception 'Paid returned commission must be flagged for recovery'; end if;
 
   -- Self-referral must not attach.
-  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_at)
-  values ('TEST-SELF','pending',1000,0,'PKR','03001234567',v_code,now())
+  v_token := public.record_affiliate_referral_click(v_code);
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_at,affiliate_referral_token)
+  values ('TEST-SELF','pending',1000,0,'PKR','03001234567',v_code,now(),v_token)
   returning id into v_order;
   if (select affiliate_partner_id from public.store_orders where id=v_order) is not null
     then raise exception 'Self-referral was not blocked'; end if;
 
   -- Client timestamps are ignored; server records the actual order insertion time.
-  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_at)
-  values ('TEST-TIMESTAMP','pending',1000,0,'PKR','03005556666',v_code,now()-interval '31 days')
+  v_token := public.record_affiliate_referral_click(v_code);
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_at,affiliate_referral_token)
+  values ('TEST-TIMESTAMP','pending',1000,0,'PKR','03005556666',v_code,now()-interval '31 days',v_token)
   returning id into v_order;
   if (select affiliate_partner_id from public.store_orders where id=v_order) is distinct from v_partner
     then raise exception 'Valid approved referral was rejected due to a client timestamp'; end if;
