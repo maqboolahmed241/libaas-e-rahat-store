@@ -24,6 +24,19 @@ begin
     select 1 from public.affiliate_partners where user_id=v_partner and status='pending'
   ) then raise exception 'New partner must start pending'; end if;
 
+  if public.record_affiliate_referral_click(v_code) is not null then
+    raise exception 'Pending partner must not receive active referral clicks';
+  end if;
+
+  begin
+    insert into public.affiliate_partners(
+      user_id,full_name,phone,payout_method,payout_account_name,payout_account_number
+    ) values (gen_random_uuid(),'Duplicate Phone','0300-1234567','easypaisa','Duplicate','03001234567');
+    raise exception 'Duplicate normalized partner phone was accepted';
+  exception when unique_violation then
+    null;
+  end;
+
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   update public.affiliate_partners set status='approved' where user_id=v_partner;
 
@@ -126,6 +139,15 @@ begin
   returning id into v_order;
   if (select affiliate_partner_id from public.store_orders where id=v_order) is not null
     then raise exception 'Expired server referral token was accepted'; end if;
+
+  -- A click inside the configured rolling 30-day period remains eligible.
+  v_token := public.record_affiliate_referral_click(v_code);
+  update public.affiliate_referral_clicks set created_at=now()-interval '29 days' where token=v_token;
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_token)
+  values ('TEST-VALID-29-DAYS','pending',1000,0,'PKR','03005559999',v_code,v_token)
+  returning id into v_order;
+  if (select affiliate_partner_id from public.store_orders where id=v_order) is distinct from v_partner
+    then raise exception 'Referral inside the 30-day window was rejected'; end if;
 
   raise notice 'Affiliate lifecycle tests passed';
 end $$;
