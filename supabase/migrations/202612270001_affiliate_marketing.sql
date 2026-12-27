@@ -215,7 +215,7 @@ begin
     raise exception 'Unsupported payout method';
   end if;
 
-  select coalesce(sum(c.commission_amount_pkr),0) into available_amount
+  select coalesce(sum(c.commission_amount_pkr - c.amount_paid_pkr),0) into available_amount
   from public.affiliate_commissions c
   where c.partner_id = (select auth.uid()) and c.status = 'available';
 
