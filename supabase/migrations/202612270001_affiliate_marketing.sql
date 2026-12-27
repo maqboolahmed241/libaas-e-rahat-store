@@ -140,8 +140,12 @@ end;
 $$;
 
 drop trigger if exists store_orders_affiliate_referral on public.store_orders;
+drop trigger if exists store_orders_affiliate_referral_update on public.store_orders;
 create trigger store_orders_affiliate_referral
-before insert or update of affiliate_code on public.store_orders
+before insert on public.store_orders
+for each row execute function public.affiliate_attach_order_referral();
+create trigger store_orders_affiliate_referral_update
+before update of affiliate_code on public.store_orders
 for each row execute function public.affiliate_attach_order_referral();
 
 create or replace function public.affiliate_record_delivered_order()
@@ -201,6 +205,9 @@ declare
   reserved_amount numeric(12,2);
   new_request_id uuid;
 begin
+  -- Serialize payout requests per partner to prevent concurrent over-reservation.
+  perform pg_advisory_xact_lock(hashtextextended((select auth.uid())::text, 0));
+
   select p.status into partner_status
   from public.affiliate_partners p
   where p.user_id = (select auth.uid());
@@ -354,6 +361,8 @@ with check (public.affiliate_is_store_admin());
 
 revoke all on function public.request_affiliate_payout(numeric,text,text,text) from public;
 grant execute on function public.request_affiliate_payout(numeric,text,text,text) to authenticated;
+revoke all on function public.affiliate_is_store_admin() from public;
+grant execute on function public.affiliate_is_store_admin() to authenticated;
 
 grant select, insert on public.affiliate_partners to authenticated;
 grant select on public.affiliate_commissions to authenticated;
