@@ -1595,6 +1595,29 @@ function renderCart(){
 }
 function changeQty(id,d){let p=products.find(function(x){return x.id===id});cart[id]=(cart[id]||0)+d;if(cart[id]<=0)delete cart[id];else if(p&&cart[id]>p.stock)cart[id]=p.stock;saveCart();updateCount();renderCart()}
 function closeModal(id){document.getElementById(id).classList.remove("show")}
+// Affiliate referral capture: stored locally for up to 30 days; server-side trigger validates code and timestamp.
+function captureAffiliateReferral(){
+ try{
+  const params=new URLSearchParams(window.location.search);
+  const code=(params.get("ref")||"").trim().toUpperCase();
+  if(/^LR[A-F0-9]{8}$/.test(code)){
+   localStorage.setItem("lr_affiliate_referral",JSON.stringify({code:code,clicked_at:new Date().toISOString()}));
+  }
+ }catch(e){console.warn("Affiliate referral capture unavailable:",e);}
+}
+function getAffiliateReferralForOrder(){
+ try{
+  const raw=localStorage.getItem("lr_affiliate_referral");
+  if(!raw)return {};
+  const saved=JSON.parse(raw),clicked=Date.parse(saved.clicked_at);
+  if(!saved||!/^LR[A-F0-9]{8}$/.test(saved.code||"")||!Number.isFinite(clicked)||Date.now()-clicked>30*24*60*60*1000||clicked>Date.now()+5*60*1000){
+   localStorage.removeItem("lr_affiliate_referral");return {};
+  }
+  return {affiliate_code:saved.code,affiliate_referral_at:new Date(clicked).toISOString()};
+ }catch(e){return {};}
+}
+captureAffiliateReferral();
+
 async function submitOrder(ev){
  if(ev){ev.preventDefault();ev.stopPropagation();}
  const btn=document.getElementById("submitOrderBtn");
@@ -1630,7 +1653,8 @@ async function submitOrder(ev){
   btn.disabled=true;btn.dataset.busy="1";btn.textContent="آرڈر محفوظ ہو رہا ہے…";
   if(note){note.style.display="block";note.style.color="";note.textContent="براہ کرم انتظار کریں، آپ کا آرڈر محفوظ کیا جا رہا ہے۔";}
   let receiptPath="";if(method==="online"){const ext=receiptFile.name.split(".").pop().toLowerCase();receiptPath="receipts/"+Date.now()+"-"+crypto.randomUUID()+"."+ext;const upload=await db.storage.from("payment-receipts").upload(receiptPath,receiptFile,{contentType:receiptFile.type,upsert:false});if(upload.error)return showError("رسید اپلوڈ نہیں ہوئی: "+upload.error.message);}
-  const payload={customer_language:(document.documentElement.lang==="en"?"en":"ur"),customer_name:name,phone:phone,area:area,address:address,items:selected,subtotal:subtotal,discount_code:appliedDiscount?.code||null,discount_amount:discountAmount,delivery_fee:deliveryFee,total:total,status:"pending",payment_method:method,payment_status:method==="online"?"pending_verification":"unpaid",payment_reference:method==="online"?(account.service+" | "+account.number+" | "+reference):"",payment_receipt_path:receiptPath||null,shipping_country:intl?intl.country:"Pakistan",currency_code:currency,exchange_rate_pkr:rate,subtotal_currency:subtotalCurrency,delivery_fee_currency:deliveryFeeCurrency,total_currency:totalCurrency};
+  const affiliateReferral=getAffiliateReferralForOrder();
+  const payload={...affiliateReferral,customer_language:(document.documentElement.lang==="en"?"en":"ur"),customer_name:name,phone:phone,area:area,address:address,items:selected,subtotal:subtotal,discount_code:appliedDiscount?.code||null,discount_amount:discountAmount,delivery_fee:deliveryFee,total:total,status:"pending",payment_method:method,payment_status:method==="online"?"pending_verification":"unpaid",payment_reference:method==="online"?(account.service+" | "+account.number+" | "+reference):"",payment_receipt_path:receiptPath||null,shipping_country:intl?intl.country:"Pakistan",currency_code:currency,exchange_rate_pkr:rate,subtotal_currency:subtotalCurrency,delivery_fee_currency:deliveryFeeCurrency,total_currency:totalCurrency};
   const result=await db.from("store_orders").insert(payload);
   if(result.error){console.error("Order insert failed:",result.error);return showError("آرڈر محفوظ نہیں ہوا: "+(result.error.message||"سرور کی خرابی")+". آپ کی معلومات اسی اسکرین پر موجود ہیں؛ دوبارہ کوشش کریں۔");}
   const msg="السلام علیکم، میرا LIBAAS E RAAHAT کا آرڈر ہے۔\nملک: "+(intl?intl.country:"Pakistan")+"\nنام: "+name+"\nموبائل: "+phone+"\nشہر / علاقہ: "+area+"\nپتہ: "+address+"\n\n"+selected.map(function(x){return x.name+" × "+x.quantity+" = "+x.line_total+" PKR"}).join("\n")+"\nسب ٹوٹل: "+subtotal+" PKR"+(discountAmount?"\nڈسکاؤنٹ ("+(appliedDiscount?.code||"")+"): -"+discountAmount+" PKR":"")+"\nڈیلیوری: "+(intl?currency+" "+deliveryFeeCurrency:deliveryFee+" PKR")+"\nکل رقم: "+(intl?currency+" "+totalCurrency+" (تقریباً "+total+" PKR)":total+" PKR")+"\nادائیگی: "+(method==="online"?"آن لائن — "+account.service+" "+account.number+" — ریفرنس: "+reference:"کیش آن ڈیلیوری")+"\nشکریہ۔";
