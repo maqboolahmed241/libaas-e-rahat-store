@@ -91,6 +91,10 @@ begin
 end;
 $function$;
 
+-- This RPC changes order status and therefore must not be callable anonymously.
+revoke all on function public.admin_set_order_status(uuid,text) from public, anon;
+grant execute on function public.admin_set_order_status(uuid,text) to authenticated, service_role;
+
 create table if not exists public.affiliate_referral_clicks (
   token uuid primary key default gen_random_uuid(),
   partner_id uuid not null references public.affiliate_partners(user_id) on delete cascade,
