@@ -40,6 +40,12 @@ insert into public.affiliate_payout_requests(
  ('10000000-0000-4000-8000-000000000001',50,'easypaisa','Partner A','03001111111'),
  ('10000000-0000-4000-8000-000000000002',100,'jazzcash','Partner B','03002222222');
 
+insert into public.store_orders(id,order_no,status,subtotal,discount_amount,delivery_fee,total,currency_code,phone)
+values
+ ('20000000-0000-4000-8000-000000000011','RETURN-STATUS-TEST','delivered',1000,0,0,1000,'PKR','03005550111'),
+ ('20000000-0000-4000-8000-000000000012','REFUND-STATUS-TEST','delivered',1000,0,0,1000,'PKR','03005550112')
+on conflict (id) do nothing;
+
 set role authenticated;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
 
@@ -99,6 +105,39 @@ begin
    and status='approved';
  if n <> 1 then raise exception 'Admin update changed immutable payout request details'; end if;
 end $$;
+
+-- Only store owner/admin may set returned/refunded order states through the
+-- existing admin RPC; partner and staff accounts must be rejected.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
+do $ begin
+  begin
+    perform * from public.admin_set_order_status('20000000-0000-4000-8000-000000000011','returned');
+    raise exception 'Affiliate partner unexpectedly changed store order status';
+  exception when others then
+    if sqlerrm = 'Affiliate partner unexpectedly changed store order status' then raise; end if;
+  end;
+end $;
+
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',false);
+do $ begin
+  begin
+    perform * from public.admin_set_order_status('20000000-0000-4000-8000-000000000011','returned');
+    raise exception 'Staff unexpectedly changed store order status';
+  exception when others then
+    if sqlerrm = 'Staff unexpectedly changed store order status' then raise; end if;
+  end;
+end $;
+
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',false);
+select * from public.admin_set_order_status('20000000-0000-4000-8000-000000000011','returned');
+select * from public.admin_set_order_status('20000000-0000-4000-8000-000000000012','refunded');
+
+do $ begin
+  if (select status from public.store_orders where id='20000000-0000-4000-8000-000000000011') <> 'returned'
+     or (select status from public.store_orders where id='20000000-0000-4000-8000-000000000012') <> 'refunded' then
+    raise exception 'Authorized admin could not save returned/refunded statuses';
+  end if;
+end $;
 
 reset role;
 reset request.jwt.claim.sub;
