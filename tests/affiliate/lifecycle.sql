@@ -108,6 +108,40 @@ begin
   if (select status from public.affiliate_commissions where order_id=v_order) <> 'recovery_required'
     then raise exception 'Paid returned commission must be flagged for recovery'; end if;
 
+  -- Unpaid returned and refunded orders must both void commissions.
+  v_token := public.record_affiliate_referral_click(v_code);
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_token)
+  values ('TEST-UNPAID-RETURN','pending',1500,0,'PKR','03006667771',v_code,v_token)
+  returning id into v_order;
+  update public.store_orders set status='delivered' where id=v_order;
+  update public.store_orders set status='returned' where id=v_order;
+  if (select status from public.affiliate_commissions where order_id=v_order) <> 'void'
+    then raise exception 'Unpaid returned commission must be void'; end if;
+
+  v_token := public.record_affiliate_referral_click(v_code);
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_token)
+  values ('TEST-UNPAID-REFUND','pending',1500,0,'PKR','03006667772',v_code,v_token)
+  returning id into v_order;
+  update public.store_orders set status='delivered' where id=v_order;
+  update public.store_orders set status='refunded' where id=v_order;
+  if (select status from public.affiliate_commissions where order_id=v_order) <> 'void'
+    then raise exception 'Unpaid refunded commission must be void'; end if;
+
+  -- A fully paid refunded order must be flagged for recovery as well.
+  v_token := public.record_affiliate_referral_click(v_code);
+  insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_token)
+  values ('TEST-PAID-REFUND','pending',2000,0,'PKR','03006667773',v_code,v_token)
+  returning id into v_order;
+  update public.store_orders set status='delivered' where id=v_order;
+  perform set_config('request.jwt.claim.sub', v_partner::text, true);
+  v_payout := public.request_affiliate_payout(100,'jazzcash','Test Partner','03001234567');
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.affiliate_payout_requests set status='approved' where id=v_payout;
+  update public.affiliate_payout_requests set status='paid' where id=v_payout;
+  update public.store_orders set status='refunded' where id=v_order;
+  if (select status from public.affiliate_commissions where order_id=v_order) <> 'recovery_required'
+    then raise exception 'Paid refunded commission must be flagged for recovery'; end if;
+
   -- Self-referral must not attach.
   v_token := public.record_affiliate_referral_click(v_code);
   insert into public.store_orders(order_no,status,subtotal,discount_amount,currency_code,phone,affiliate_code,affiliate_referral_at,affiliate_referral_token)
