@@ -2,8 +2,14 @@
 insert into auth.users(id) values
  ('10000000-0000-4000-8000-000000000001'),
  ('10000000-0000-4000-8000-000000000002'),
- ('10000000-0000-4000-8000-000000000003')
+ ('10000000-0000-4000-8000-000000000003'),
+ ('10000000-0000-4000-8000-000000000004')
 on conflict do nothing;
+
+insert into public.store_admins(user_id,role) values
+ ('10000000-0000-4000-8000-000000000003','staff'),
+ ('10000000-0000-4000-8000-000000000004','admin')
+on conflict (user_id) do update set role=excluded.role;
 
 insert into public.affiliate_partners(
  user_id,full_name,phone,payout_method,payout_account_name,payout_account_number
@@ -59,7 +65,13 @@ begin
 end $$;
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',false);
-do $$
+do $
+declare is_admin boolean;
+begin
+ is_admin := public.affiliate_is_store_admin();
+ if is_admin then raise exception 'Staff-only role must not be treated as an affiliate admin'; end if;
+end $;
+do $
 declare n integer;
 begin
  select count(*) into n from public.affiliate_partners;
@@ -68,7 +80,25 @@ begin
  if n <> 0 then raise exception 'Unrelated user can read affiliate commissions'; end if;
  select count(*) into n from public.affiliate_payout_requests;
  if n <> 0 then raise exception 'Unrelated user can read payout requests'; end if;
-end $$;
+end $;
+
+-- Only owner/admin roles can manage affiliate payouts; request details stay immutable.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',false);
+do $
+declare is_admin boolean; n integer;
+begin
+ is_admin := public.affiliate_is_store_admin();
+ if not is_admin then raise exception 'Admin role should be authorized'; end if;
+
+ update public.affiliate_payout_requests
+ set status='approved', amount_pkr=9999, account_number='HACKED', payout_method='bank'
+ where partner_id='10000000-0000-4000-8000-000000000001';
+ select count(*) into n from public.affiliate_payout_requests
+ where partner_id='10000000-0000-4000-8000-000000000001'
+   and amount_pkr=50 and account_number='03001111111' and payout_method='easypaisa'
+   and status='approved';
+ if n <> 1 then raise exception 'Admin update changed immutable payout request details'; end if;
+end $;
 
 reset role;
 reset request.jwt.claim.sub;
