@@ -36,16 +36,28 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - name: Check affiliate portal JavaScript syntax
+      - name: Check affiliate portal and storefront JavaScript
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          html = Path("affiliate.html").read_text()
-          start = html.rfind("<script")
-          script = html[html.find(">", start) + 1:html.rfind("</script>")]
-          Path("/tmp/affiliate-portal.js").write_text(script)
+          import re
+          for filename in ("affiliate.html", "index.html"):
+              html = Path(filename).read_text()
+              blocks = re.findall(r"<script\\b([^>]*)>([\\s\\S]*?)</script>", html, re.I)
+              inline = [body for attrs, body in blocks if not re.search(r"\\bsrc\\s*=", attrs, re.I) and body.strip()]
+              if not inline:
+                  raise SystemExit(f"No inline JavaScript found in {filename}")
+              for i, body in enumerate(inline):
+                  Path(f"/tmp/{Path(filename).stem}-{i}.js").write_text(body)
+              print(f"{filename}: extracted {len(inline)} inline script block(s)")
+          # Verify the checkout actually includes the server-issued referral token.
+          storefront = Path("index.html").read_text()
+          required = ("record_affiliate_referral_click", "affiliate_referral_token", "getAffiliateReferralForOrder")
+          missing = [term for term in required if term not in storefront]
+          if missing:
+              raise SystemExit("Missing affiliate checkout integration: " + ", ".join(missing))
           PY
-          node --check /tmp/affiliate-portal.js
+          for script in /tmp/affiliate-*.js /tmp/index-*.js; do node --check "$script"; done
       - name: Prepare minimal Supabase-compatible schema
         env:
           PGPASSWORD: postgres
