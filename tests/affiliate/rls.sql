@@ -135,7 +135,7 @@ select * from public.admin_set_order_status('20000000-0000-4000-8000-00000000001
 -- Verify resulting rows with the test runner role; authenticated admins use the RPC,
 -- and the fixture intentionally does not grant direct store_orders table access.
 reset role;
-do $ begin
+do $$ begin
   if (select status from public.store_orders where id='20000000-0000-4000-8000-000000000011') <> 'returned'
      or (select status from public.store_orders where id='20000000-0000-4000-8000-000000000012') <> 'refunded' then
     raise exception 'Authorized admin could not save returned/refunded statuses';
