@@ -1975,7 +1975,7 @@ async function requestAffiliateAccessLink(action,recordId,containerId){
 async function approveAffiliateApplication(id){
  if(!confirm("درخواست منظور کرکے پارٹنر اکاؤنٹ اور ڈیش بورڈ بنانا چاہتے ہیں؟"))return;
  await requestAffiliateAccessLink("approve_application",id,"affApplicationLinks_"+id);
- await loadAffiliateAdmin();
+ const row=document.getElementById("affApplicationRow_"+id);if(row){const pill=row.querySelector(".pill");if(pill)pill.textContent="approved";const btn=row.querySelector("button");if(btn){btn.textContent="ڈیش بورڈ لنک تیار ہے";btn.disabled=true;}}
 }
 async function generateAffiliateApplicationLink(id){await requestAffiliateAccessLink("resend_application",id,"affApplicationLinks_"+id);}
 async function generateAffiliatePartnerLink(userId){await requestAffiliateAccessLink("partner_link",userId,"affPartnerLinks_"+userId);}
