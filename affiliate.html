@@ -113,16 +113,14 @@ db.auth.onAuthStateChange((_event,session)=>{
 (async()=>{
  const params=new URLSearchParams(location.search);
  const tokenHash=params.get("token_hash");
- const tokenType=params.get("type");
  if(tokenHash){
   const cleanUrl=new URL(location.href);
   cleanUrl.searchParams.delete("token_hash");
   cleanUrl.searchParams.delete("type");
   try{history.replaceState({},document.title,cleanUrl.pathname+cleanUrl.search+cleanUrl.hash);}catch(_){}
-  if(tokenType!=="magiclink"){
-   msg("applyMsg","یہ ڈیش بورڈ لنک درست قسم کا نہیں ہے۔ ایڈمن سے نیا لنک حاصل کریں۔",true);
-   return;
-  }
+  // The server creates this token exclusively with generateLink({type:"magiclink"}).
+  // Trust the protected token_hash and set the verification type explicitly;
+  // mobile message handlers may omit or alter unrelated query parameters.
   msg("applyMsg","محفوظ ڈیش بورڈ لنک کی تصدیق ہو رہی ہے…");
   const verified=await db.auth.verifyOtp({token_hash:tokenHash,type:"magiclink"});
   if(verified.error){
