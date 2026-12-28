@@ -58,6 +58,12 @@ jobs:
           missing = [term for term in required if term not in storefront]
           if missing:
               raise SystemExit("Missing affiliate checkout integration: " + ", ".join(missing))
+          if "const affiliateReferral=await getAffiliateReferralForOrder();" not in storefront:
+              raise SystemExit("Checkout must await server-issued affiliate referral attribution")
+          if "const payload={...affiliateReferral," not in storefront:
+              raise SystemExit("Affiliate referral fields are not attached to the store order payload")
+          if "affiliate_attach_order_referral" not in Path("supabase/migrations/202612270001_affiliate_marketing.sql").read_text():
+              raise SystemExit("Migration is missing server-side order referral validation")
           PY
           for script in /tmp/affiliate-*.js /tmp/index-*.js; do node --check "$script"; done
       - name: Prepare minimal Supabase-compatible schema
