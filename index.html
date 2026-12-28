@@ -1917,10 +1917,11 @@ async function loadAffiliateAdmin(){
   db.from("affiliate_partners").select("*").order("created_at",{ascending:false}),
   db.from("affiliate_payout_requests").select("*").order("requested_at",{ascending:false}),
   db.from("affiliate_settings").select("*").eq("id",1).maybeSingle(),
-  db.from("affiliate_commissions").select("*").order("created_at",{ascending:false})
+  db.from("affiliate_commissions").select("*").order("created_at",{ascending:false}),
+  db.from("store_settings").select("payment_accounts").eq("id",1).maybeSingle()
  ]);
  const err=results.find(x=>x.error);if(err){status.textContent="ریکارڈ لوڈ نہیں ہوئے: "+err.error.message;return;}
- const partners=results[0].data||[],payouts=results[1].data||[],setting=results[2].data,rows=results[3].data||[];
+ const partners=results[0].data||[],payouts=results[1].data||[],setting=results[2].data,rows=results[3].data||[],settings=results[4].data||{};
  const eligible=rows.filter(c=>["available","paid"].includes(c.status));
  const fmt=n=>"PKR "+Number(n||0).toLocaleString("en-PK");
  document.getElementById("affAdminSales").textContent=fmt(eligible.reduce((n,c)=>n+Number(c.sale_amount_pkr||0),0));
