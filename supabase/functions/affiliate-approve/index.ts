@@ -9,7 +9,7 @@ const CORS = {
 function response(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: CORS });
 }
-async function makeReferralCode(admin: ReturnType<typeof createClient>): Promise<string> {
+async function makeReferralCode(admin: any): Promise<string> {
   for (let attempt = 0; attempt < 30; attempt++) {
     const bytes = new Uint32Array(1);
     crypto.getRandomValues(bytes);
