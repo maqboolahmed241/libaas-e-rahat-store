@@ -1595,6 +1595,30 @@ function renderCart(){
 }
 function changeQty(id,d){let p=products.find(function(x){return x.id===id});cart[id]=(cart[id]||0)+d;if(cart[id]<=0)delete cart[id];else if(p&&cart[id]>p.stock)cart[id]=p.stock;saveCart();updateCount();renderCart()}
 function closeModal(id){document.getElementById(id).classList.remove("show")}
+// Referral click is recorded by Supabase so the 30-day window cannot be reset by editing browser storage.
+let affiliateReferralCapture = Promise.resolve();
+async function captureAffiliateReferral(){
+ try{
+  const params=new URLSearchParams(window.location.search);
+  if(!params.has("ref"))return;
+  // A new referral URL replaces any previously stored partner attribution.
+  localStorage.removeItem("lr_affiliate_referral");
+  const code=(params.get("ref")||"").trim().toUpperCase();
+  if(!/^LR[A-F0-9]{8}$/.test(code)||!db)return;
+  const {data,error}=await db.rpc("record_affiliate_referral_click",{requested_code:code});
+  if(error||!data)return;
+  localStorage.setItem("lr_affiliate_referral",JSON.stringify({token:data,code:code}));
+ }catch(e){console.warn("Affiliate referral capture unavailable:",e);}
+}
+async function getAffiliateReferralForOrder(){
+ try{
+  await affiliateReferralCapture;
+  const saved=JSON.parse(localStorage.getItem("lr_affiliate_referral")||"null");
+  if(!saved||!/^LR[A-F0-9]{8}$/.test(saved.code||"")||!/^[0-9a-f-]{36}$/i.test(saved.token||""))return {};
+  return {affiliate_code:saved.code,affiliate_referral_token:saved.token};
+ }catch(e){return {};}
+}
+
 async function submitOrder(ev){
  if(ev){ev.preventDefault();ev.stopPropagation();}
  const btn=document.getElementById("submitOrderBtn");
@@ -1630,7 +1654,8 @@ async function submitOrder(ev){
   btn.disabled=true;btn.dataset.busy="1";btn.textContent="آرڈر محفوظ ہو رہا ہے…";
   if(note){note.style.display="block";note.style.color="";note.textContent="براہ کرم انتظار کریں، آپ کا آرڈر محفوظ کیا جا رہا ہے۔";}
   let receiptPath="";if(method==="online"){const ext=receiptFile.name.split(".").pop().toLowerCase();receiptPath="receipts/"+Date.now()+"-"+crypto.randomUUID()+"."+ext;const upload=await db.storage.from("payment-receipts").upload(receiptPath,receiptFile,{contentType:receiptFile.type,upsert:false});if(upload.error)return showError("رسید اپلوڈ نہیں ہوئی: "+upload.error.message);}
-  const payload={customer_language:(document.documentElement.lang==="en"?"en":"ur"),customer_name:name,phone:phone,area:area,address:address,items:selected,subtotal:subtotal,discount_code:appliedDiscount?.code||null,discount_amount:discountAmount,delivery_fee:deliveryFee,total:total,status:"pending",payment_method:method,payment_status:method==="online"?"pending_verification":"unpaid",payment_reference:method==="online"?(account.service+" | "+account.number+" | "+reference):"",payment_receipt_path:receiptPath||null,shipping_country:intl?intl.country:"Pakistan",currency_code:currency,exchange_rate_pkr:rate,subtotal_currency:subtotalCurrency,delivery_fee_currency:deliveryFeeCurrency,total_currency:totalCurrency};
+  const affiliateReferral=await getAffiliateReferralForOrder();
+  const payload={...affiliateReferral,customer_language:(document.documentElement.lang==="en"?"en":"ur"),customer_name:name,phone:phone,area:area,address:address,items:selected,subtotal:subtotal,discount_code:appliedDiscount?.code||null,discount_amount:discountAmount,delivery_fee:deliveryFee,total:total,status:"pending",payment_method:method,payment_status:method==="online"?"pending_verification":"unpaid",payment_reference:method==="online"?(account.service+" | "+account.number+" | "+reference):"",payment_receipt_path:receiptPath||null,shipping_country:intl?intl.country:"Pakistan",currency_code:currency,exchange_rate_pkr:rate,subtotal_currency:subtotalCurrency,delivery_fee_currency:deliveryFeeCurrency,total_currency:totalCurrency};
   const result=await db.from("store_orders").insert(payload);
   if(result.error){console.error("Order insert failed:",result.error);return showError("آرڈر محفوظ نہیں ہوا: "+(result.error.message||"سرور کی خرابی")+". آپ کی معلومات اسی اسکرین پر موجود ہیں؛ دوبارہ کوشش کریں۔");}
   const msg="السلام علیکم، میرا LIBAAS E RAAHAT کا آرڈر ہے۔\nملک: "+(intl?intl.country:"Pakistan")+"\nنام: "+name+"\nموبائل: "+phone+"\nشہر / علاقہ: "+area+"\nپتہ: "+address+"\n\n"+selected.map(function(x){return x.name+" × "+x.quantity+" = "+x.line_total+" PKR"}).join("\n")+"\nسب ٹوٹل: "+subtotal+" PKR"+(discountAmount?"\nڈسکاؤنٹ ("+(appliedDiscount?.code||"")+"): -"+discountAmount+" PKR":"")+"\nڈیلیوری: "+(intl?currency+" "+deliveryFeeCurrency:deliveryFee+" PKR")+"\nکل رقم: "+(intl?currency+" "+totalCurrency+" (تقریباً "+total+" PKR)":total+" PKR")+"\nادائیگی: "+(method==="online"?"آن لائن — "+account.service+" "+account.number+" — ریفرنس: "+reference:"کیش آن ڈیلیوری")+"\nشکریہ۔";
@@ -2113,7 +2138,7 @@ function filterAdminOrdersByCountry(filter,button){
 function renderAdminOrdersList(){
  const el=document.getElementById("adminOrders");if(!el)return;
  const selected=storeOrders.filter(function(o){const country=String(o.shipping_country||"Pakistan").trim().toLowerCase();const intl=country!=="pakistan"&&country!=="pk";return adminOrderCountryFilter==="international"?intl:!intl;});
- const labels={pending:"نیا آرڈر",confirmed:"کنفرم — ڈیلیور نہیں ہوا",packed:"پیک ہوگیا — ڈیلیور نہیں ہوا",shipped:"بھیج دیا گیا — ڈیلیور نہیں ہوا",delivered:"ڈیلیور ہوگیا",cancelled:"منسوخ"};
+ const labels={pending:"نیا آرڈر",confirmed:"کنفرم — ڈیلیور نہیں ہوا",packed:"پیک ہوگیا — ڈیلیور نہیں ہوا",shipped:"بھیج دیا گیا — ڈیلیور نہیں ہوا",delivered:"ڈیلیور ہوگیا",cancelled:"منسوخ",returned:"واپس",refunded:"رقم واپس"};
  el.innerHTML=selected.map(function(o){
  const cls=o.status==="pending"?"order-new":["confirmed","packed","shipped"].includes(o.status)?"order-progress":o.status==="delivered"?"order-delivered":"";
  const badge=o.status==="pending"?'<span class="order-state new">● نیا آرڈر</span>':["confirmed","packed","shipped"].includes(o.status)?'<span class="order-state progress">● زیرِ تکمیل</span>':o.status==="delivered"?'<span class="order-state done">✓ ڈیلیور شدہ</span>':'<span class="order-state">'+esc(labels[o.status]||o.status)+'</span>';
@@ -2167,7 +2192,7 @@ function sendThankYouSMS(id){
 }
 function chooseOrderStatus(o,details){
  return new Promise(function(resolve){
-  const labels={pending:"نیا آرڈر",confirmed:"آرڈر کنفرم",packed:"پارسل پیک ہوگیا",shipped:"پارسل بھیج دیا گیا",delivered:"کسٹمر کو ڈیلیور ہوگیا",cancelled:"آرڈر منسوخ کریں"};
+  const labels={pending:"نیا آرڈر",confirmed:"آرڈر کنفرم",packed:"پارسل پیک ہوگیا",shipped:"پارسل بھیج دیا گیا",delivered:"کسٹمر کو ڈیلیور ہوگیا",cancelled:"آرڈر منسوخ کریں",returned:"آرڈر واپس ہوگیا",refunded:"رقم واپس کردی گئی"};
   const overlay=document.createElement("div");
   overlay.style.cssText="position:fixed;inset:0;z-index:99999;background:#160e0bd9;display:flex;align-items:center;justify-content:center;padding:16px";
   const panel=document.createElement("div");
@@ -2302,7 +2327,7 @@ function subscribeAdminNotifications(){
   renderAdminNotifications();
  }).subscribe();
 }
-function labelsForStatus(st){return {delivered:"ڈیلیور ہوگیا",shipped:"بھیج دیا گیا",packed:"پیک ہوگیا",confirmed:"کنفرم",pending:"نیا آرڈر",cancelled:"منسوخ"}[st]||st}
+function labelsForStatus(st){return {delivered:"ڈیلیور ہوگیا",shipped:"بھیج دیا گیا",packed:"پیک ہوگیا",confirmed:"کنفرم",pending:"نیا آرڈر",cancelled:"منسوخ",returned:"واپس ہوگیا",refunded:"رقم واپس کردی گئی"}[st]||st}
 
 renderProducts();updateCount();
 
@@ -2447,6 +2472,8 @@ async function startStore(){
   if("serviceWorker" in navigator && window.isSecureContext){navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(function(e){console.warn("Store app service worker registration:",e);});}
   if(!window.supabase) await loadSupabaseFallback();
   db=window.supabase.createClient(SB_URL,SB_KEY);
+  // Capture referral only after the Supabase client is ready.
+  affiliateReferralCapture = captureAffiliateReferral();
   // Record the visit immediately after the Supabase client is ready.
   // Do not wait for product/store loading: a slow or failed catalog request
   // must not prevent the visitor counter from recording this page view.
@@ -3134,10 +3161,11 @@ async function lookupStoreOrder(){
   const steps=en?[["Order Received","We have received your order."],["Order Confirmed","Your order has been confirmed."],["Parcel Packed","Your outfit has been carefully packed."],["Shipped","Your parcel is on its way."],["Delivered to Your Doorstep","Your order has been delivered. Thank you!"]]:[["آرڈر موصول ہوگیا","آپ کا آرڈر ہمیں موصول ہوگیا ہے۔"],["آرڈر کنفرم ہوگیا","آپ کے آرڈر کی تصدیق ہوگئی ہے۔"],["پارسل پیک ہوگیا","آپ کا سوٹ احتیاط سے پیک کردیا گیا ہے۔"],["پارسل روانہ کر دیا گیا","آپ کا پارسل منزل کی طرف روانہ ہوچکا ہے۔"],["آپ کی دہلیز پر ڈیلیور ہوگیا","آپ کی خریداری مکمل ہوگئی۔ لباسِ راحت کا شکریہ!"]];
   const statusIndex={pending:0,confirmed:1,packed:2,shipped:3,delivered:4};
   const idx=statusIndex[o.status];
-  const cancelled=o.status==="cancelled";
+  const cancelled=["cancelled","returned","refunded"].includes(o.status);
+  const terminalNotice=o.status==="returned"?(en?"Your order was returned. Please contact Libaas-e-Rahat for assistance.":"آپ کا آرڈر واپس ہوگیا ہے۔ مزید رہنمائی کے لیے لباسِ راحت سے رابطہ کریں۔"):o.status==="refunded"?(en?"Your refund has been processed. Please contact us if you need help.":"آپ کے آرڈر کی رقم واپس کردی گئی ہے۔ مزید معلومات کے لیے ہم سے رابطہ کریں۔"):(en?"Your order was cancelled. Please contact Libaas-e-Rahat for assistance.":"آپ کا آرڈر منسوخ کر دیا گیا ہے۔ مزید معلومات کے لیے لباسِ راحت سے رابطہ کریں۔");
   const stepHtml=steps.map((x,i)=>'<div class="tracking-step '+(!cancelled&&idx!==undefined&&i<idx?"done":!cancelled&&i===idx?"current":"")+'"><div class="tracking-step-icon">'+(!cancelled&&idx!==undefined&&i<idx?"✓":i+1)+'</div><div><b>'+x[0]+'</b><small>'+x[1]+'</small><span class="step-state">'+(!cancelled&&idx!==undefined&&i<idx?(en?"Completed":"مکمل"):!cancelled&&i===idx?(en?"Current stage":"موجودہ مرحلہ"):(en?"Upcoming":"ابھی باقی ہے"))+'</span></div></div>').join("");
   const date=o.created_at?new Date(o.created_at).toLocaleDateString("ur-PK"):"";
-  result.innerHTML='<div class="tracking-order-meta"><b>آرڈر نمبر: '+String(o.order_no||"")+'</b><br><small>آرڈر کی تاریخ: '+date+'</small></div>'+(cancelled?'<div class="tracking-cancelled">آپ کا آرڈر منسوخ کر دیا گیا ہے۔ مزید معلومات کے لیے لباسِ راحت سے رابطہ کریں۔</div>':'<div style="text-align:center;font-weight:900;color:#9a7534;margin-bottom:8px">'+(idx===4?(en?"Congratulations! Your parcel has arrived 🌸":"مبارک ہو! آپ کا پارسل پہنچ گیا 🌸"):steps[idx??0][0])+'</div>'+stepHtml)+'<div style="border-top:1px solid #eadfd2;margin-top:12px;padding-top:12px"><b>'+(en?'Order Items':'آرڈر کی اشیاء')+'</b><div style="font-size:13px;line-height:1.9;margin-top:6px">'+(Array.isArray(o.items)?o.items.map(x=>String(x.name||"سوٹ")+" × "+Number(x.quantity||1)).join("<br>"):"")+'</div><b style="display:block;margin-top:8px">'+(en?"Total: ":"کل رقم: ")+Number(o.total||0).toLocaleString("en-PK")+' PKR</b></div>';
+  result.innerHTML='<div class="tracking-order-meta"><b>آرڈر نمبر: '+String(o.order_no||"")+'</b><br><small>آرڈر کی تاریخ: '+date+'</small></div>'+(cancelled?'<div class="tracking-cancelled">'+terminalNotice+'</div>':'<div style="text-align:center;font-weight:900;color:#9a7534;margin-bottom:8px">'+(idx===4?(en?"Congratulations! Your parcel has arrived 🌸":"مبارک ہو! آپ کا پارسل پہنچ گیا 🌸"):steps[idx??0][0])+'</div>'+stepHtml)+'<div style="border-top:1px solid #eadfd2;margin-top:12px;padding-top:12px"><b>'+(en?'Order Items':'آرڈر کی اشیاء')+'</b><div style="font-size:13px;line-height:1.9;margin-top:6px">'+(Array.isArray(o.items)?o.items.map(x=>String(x.name||"سوٹ")+" × "+Number(x.quantity||1)).join("<br>"):"")+'</div><b style="display:block;margin-top:8px">'+(en?"Total: ":"کل رقم: ")+Number(o.total||0).toLocaleString("en-PK")+' PKR</b></div>';
   result.classList.add("show");
  }catch(e){console.error("Order tracking lookup:",e);msg.textContent="اس وقت اسٹیٹس حاصل نہیں ہوسکا۔ براہ کرم کچھ دیر بعد دوبارہ کوشش کریں۔";}
  finally{btn.disabled=false;btn.textContent="آرڈر کا اسٹیٹس دیکھیں";}
