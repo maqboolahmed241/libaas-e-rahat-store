@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#251a16"><title>لباسِ راحت | Affiliate Partner</title>
-<script src="https://unpkg.com/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="this.onerror=null;this.src='https://unpkg.com/@supabase/supabase-js@2';this.onerror=()=>{const m=document.getElementById('authMsg');if(m){m.textContent='Supabase لائبریری لوڈ نہیں ہو سکی۔ انٹرنیٹ یا CDN کنکشن چیک کریں اور صفحہ دوبارہ کھولیں۔';m.className='bad';}}"></script>
 <style>
 :root{--ink:#281d18;--muted:#75685f;--gold:#b68a46;--cream:#fbf7f0;--line:#eadfce;--white:#fff;--green:#24764d;--red:#a83d35}
 *{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#f8f0e4,#fffaf4 55%,#f2e5d2);color:var(--ink);font-family:system-ui,-apple-system,"Noto Nastaliq Urdu",sans-serif;min-height:100vh}
@@ -42,6 +42,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}input,selec
 <div class="foot">Libaas-e-Rahat • Affiliate Partner Program</div>
 </main>
 <script>
+if(!window.supabase||typeof window.supabase.createClient!=="function"){const m=document.getElementById("authMsg");if(m){m.textContent="Supabase لائبریری لوڈ نہیں ہوئی۔ انٹرنیٹ کنکشن چیک کرکے صفحہ دوبارہ کھولیں۔";m.className="bad";}throw new Error("Supabase JavaScript SDK failed to load");}
 const SB_URL="https://snkojsagkwbierzrkrvv.supabase.co";
 const SB_KEY="sb_publishable_OnzZ10TSRu8t0eGJLkqkAQ_58dn-3Xu";
 const db=window.supabase.createClient(SB_URL,SB_KEY);
