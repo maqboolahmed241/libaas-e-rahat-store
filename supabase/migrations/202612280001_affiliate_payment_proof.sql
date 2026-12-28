@@ -50,3 +50,9 @@ using (bucket_id='affiliate-payment-receipts'
     or exists (select 1 from public.affiliate_payout_requests p
       where p.partner_id=auth.uid()
         and p.payment_receipt_path=storage.objects.name)));
+
+
+drop policy if exists "Affiliate admins delete payout receipts" on storage.objects;
+create policy "Affiliate admins delete payout receipts"
+on storage.objects for delete to authenticated
+using (bucket_id='affiliate-payment-receipts' and public.affiliate_is_store_admin());
