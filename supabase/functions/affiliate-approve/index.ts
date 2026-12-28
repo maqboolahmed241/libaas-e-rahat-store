@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
         const internalEmail = "affiliate-" + claimed.id.replace(/-/g, "") + "@partners.libaas.invalid";
         const created = await admin.auth.admin.createUser({
           email: internalEmail,
-          password: crypto.randomUUID() + crypto.randomUUID() + crypto.randomUUID(),
+          password: crypto.randomUUID(), // 36 chars; Supabase Auth bcrypt limit is 72 bytes.
           email_confirm: true,
           user_metadata: { affiliate_application_id: claimed.id, login_method: "one_time_magic_link" },
         });
