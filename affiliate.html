@@ -38,7 +38,6 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}input,selec
 <div class="card"><h2>کمیشن اور آرڈرز کی تفصیل</h2><div id="commissionList" class="muted">لوڈ ہو رہا ہے…</div></div>
 <div class="card"><h2>ادائیگی کی درخواستوں کی تفصیل</h2><div id="payoutList" class="muted">لوڈ ہو رہا ہے…</div></div>
 </section>
-<section class="card hidden" id="adminArea"><h2>اسٹور ایڈمن — Affiliate انتظام</h2><div class="notice">یہ حصہ صرف موجودہ Store Admin اکاؤنٹس کو نظر آئے گا۔ پارٹنر درخواست منظور، مسترد یا معطل کرنے کے اختیارات یہاں ہیں۔</div><div class="tabs"><button class="light" id="refreshAdmin">ریفریش</button></div><div class="grid"><div class="stat">کل ریفرل سیلز<b id="adminSales">PKR 0</b></div><div class="stat">کل کمیشن<b id="adminCommission">PKR 0</b></div><div class="stat">ادا شدہ کمیشن<b id="adminPaid">PKR 0</b></div></div><h3>پارٹنر درخواستیں</h3><div id="adminPartners">لوڈ ہو رہا ہے…</div><h3 style="margin-top:22px">ادائیگی کی درخواستیں</h3><div id="adminPayouts">لوڈ ہو رہا ہے…</div><h3 style="margin-top:22px">کمیشن شرح</h3><div class="row"><input id="rateInput" type="number" min="0" max="50" step=".25" class="ltr"><button class="gold" id="saveRate">شرح محفوظ کریں</button></div><p class="muted" id="rateMsg"></p></section>
 <section class="card hidden" id="signedCard"><div class="row"><span id="signedEmail" class="muted"></span><button class="light" id="logoutBtn">لاگ آؤٹ</button></div></section>
 <div class="foot">Libaas-e-Rahat • Affiliate Partner Program</div>
 </main>
@@ -47,7 +46,7 @@ if(!window.supabase||typeof window.supabase.createClient!=="function"){const m=d
 const SB_URL="https://snkojsagkwbierzrkrvv.supabase.co";
 const SB_KEY="sb_publishable_OnzZ10TSRu8t0eGJLkqkAQ_58dn-3Xu";
 const db=window.supabase.createClient(SB_URL,SB_KEY);
-let currentUser=null, partner=null, isAdmin=false;
+let currentUser=null, partner=null;
 const $=id=>document.getElementById(id);
 const money=n=>"PKR "+Number(n||0).toLocaleString("en-PK",{minimumFractionDigits:2,maximumFractionDigits:2});
 function show(id,on=true){$(id).classList.toggle("hidden",!on)}
@@ -63,17 +62,12 @@ async function loadUser(){
  if(loadUserTask&&loadUserTaskId===uid)return loadUserTask;
  loadUserTaskId=uid;
  loadUserTask=(async()=>{
-  ["applyCard","pendingCard","rejectedCard","partnerArea","adminArea"].forEach(id=>show(id,false));
+  ["applyCard","pendingCard","rejectedCard","partnerArea"].forEach(id=>show(id,false));
   show("authCard",false);show("intro",false);show("signedCard",true);
   $("signedEmail").textContent=currentUser.email||"";
-  const admin=await db.from("store_admins").select("user_id,role").eq("user_id",currentUser.id).maybeSingle();
-  isAdmin=!!admin.data&&["owner","admin"].includes(String(admin.data.role||"").toLowerCase());
-  if(admin.error)console.warn("Admin role check",admin.error.message);
-  show("adminArea",isAdmin);
   const p=await db.from("affiliate_partners").select("*").eq("user_id",currentUser.id).maybeSingle();
   if(p.error){console.error("Affiliate profile load failed:",p.error);msg("authMsg","Affiliate ڈیٹا لوڈ نہیں ہوا۔ دوبارہ کوشش کریں۔",true);return}
   partner=p.data;
-  if(isAdmin)await loadAdmin();
   if(!partner){show("applyCard",true);return}
   if(partner.status==="pending"){show("pendingCard",true);return}
   if(partner.status==="rejected"||partner.status==="suspended"){
@@ -96,17 +90,9 @@ $("commission").textContent=money(total);$("available").textContent=money(Math.m
 const link=location.origin+location.pathname.replace(/affiliate\.html$/,"")+"?ref="+encodeURIComponent(partner.referral_code);$("refLink").textContent=link;$("withdrawAmount").value=Math.max(0,available-reserved).toFixed(2);$("withdrawName").value=partner.payout_account_name;$("withdrawAccount").value=partner.payout_account_number;$("withdrawMethod").value=partner.payout_method;
 $("commissionList").innerHTML=comm.data.length?comm.data.map(c=>'<div class="item"><b>'+escapeHtml(c.order_no)+'</b> — '+money(c.commission_amount_pkr)+' <span class="pill">'+escapeHtml(c.status)+'</span><br><small>سیل: '+money(c.sale_amount_pkr)+' • '+new Date(c.created_at).toLocaleDateString("ur-PK")+'</small></div>').join(""):"ابھی کوئی کمیشن ریکارڈ موجود نہیں۔";
 $("payoutList").innerHTML=payouts.data.length?payouts.data.map(p=>'<div class="item">'+money(p.amount_pkr)+' <span class="pill">'+escapeHtml(p.status)+'</span><br><small>'+escapeHtml(p.payout_method)+' • '+new Date(p.requested_at).toLocaleDateString("ur-PK")+'</small></div>').join(""):"ابھی کوئی ادائیگی درخواست نہیں۔";
-await loadAffiliateProducts();if(isAdmin)await loadAdmin();}
+await loadAffiliateProducts();}
 async function withdraw(){const amount=Number($("withdrawAmount").value),method=$("withdrawMethod").value,name=$("withdrawName").value.trim(),account=$("withdrawAccount").value.trim();$("withdrawBtn").disabled=true;try{const r=await db.rpc("request_affiliate_payout",{requested_amount:amount,requested_method:method,requested_account_name:name,requested_account_number:account});if(r.error)throw r.error;msg("withdrawMsg","درخواست جمع ہوگئی۔ ایڈمن تصدیق کرے گا۔");await loadPartner()}catch(e){msg("withdrawMsg","درخواست نہیں بھیجی جا سکی: "+e.message,true)}finally{$("withdrawBtn").disabled=false}}
-async function loadAdmin(){const [partners,payouts,settings,commissions]=await Promise.all([db.from("affiliate_partners").select("*").order("created_at",{ascending:false}),db.from("affiliate_payout_requests").select("*").order("requested_at",{ascending:false}),db.from("affiliate_settings").select("*").eq("id",1).maybeSingle(),db.from("affiliate_commissions").select("sale_amount_pkr,commission_amount_pkr,amount_paid_pkr,status")]);if(partners.error||payouts.error||commissions.error){$("adminPartners").textContent="ایڈمن ریکارڈ لوڈ نہیں ہو سکے۔";return}
-const rows=commissions.data,eligible=rows.filter(c=>["available","paid"].includes(c.status));$("adminSales").textContent=money(eligible.reduce((a,c)=>a+Number(c.sale_amount_pkr||0),0));$("adminCommission").textContent=money(eligible.reduce((a,c)=>a+Number(c.commission_amount_pkr||0),0));$("adminPaid").textContent=money(rows.reduce((a,c)=>a+Number(c.amount_paid_pkr||0),0));
-$("rateInput").value=settings.data?.commission_rate??5;
-$("adminPartners").innerHTML=partners.data.length?partners.data.map(p=>'<div class="item"><b>'+escapeHtml(p.full_name)+'</b> <span class="pill">'+escapeHtml(p.status)+'</span><br><small>'+escapeHtml(p.phone)+' • '+escapeHtml(p.payout_method)+' • '+escapeHtml(p.payout_account_number)+' • '+escapeHtml(p.referral_code)+'</small><div class="row">'+(p.status!=="approved"?'<button class="gold" onclick="reviewPartner(\''+p.user_id+'\',\'approved\')">منظور کریں</button>':'')+(p.status!=="rejected"?'<button class="light" onclick="reviewPartner(\''+p.user_id+'\',\'rejected\')">مسترد</button>':'')+(p.status!=="suspended"?'<button class="danger" onclick="reviewPartner(\''+p.user_id+'\',\'suspended\')">معطل</button>':'')+'</div></div>').join(""):"کوئی پارٹنر درخواست موجود نہیں۔";
-$("adminPayouts").innerHTML=payouts.data.length?payouts.data.map(p=>'<div class="item"><b>'+money(p.amount_pkr)+'</b> <span class="pill">'+escapeHtml(p.status)+'</span><br><small>'+escapeHtml(p.payout_method)+' • '+escapeHtml(p.account_name)+' • '+escapeHtml(p.account_number)+'</small><div class="row">'+(p.status==="pending"?'<button class="gold" onclick="markPayout(\''+p.id+'\',\'approved\')">منظور</button><button class="light" onclick="markPayout(\''+p.id+'\',\'rejected\')">مسترد</button>':'')+(p.status==="approved"?'<button class="gold" onclick="markPayout(\''+p.id+'\',\'paid\')">ادا کر دیا</button>':'')+'</div></div>').join(""):"کوئی ادائیگی درخواست موجود نہیں۔";}
-async function reviewPartner(id,status){if(!confirm("کیا آپ پارٹنر کی حالت "+status+" کرنا چاہتے ہیں؟"))return;const r=await db.from("affiliate_partners").update({status,reviewed_at:new Date().toISOString(),reviewed_by:currentUser.id}).eq("user_id",id);if(r.error)return alert(r.error.message);await loadAdmin()}
-async function markPayout(id,status){if(!confirm("کیا ادائیگی کی حالت "+status+" کرنی ہے؟ 'ادا کر دیا' صرف رقم حقیقتاً بھیجنے کے بعد منتخب کریں۔"))return;const r=await db.from("affiliate_payout_requests").update({status,processed_at:new Date().toISOString(),processed_by:currentUser.id}).eq("id",id);if(r.error)return alert(r.error.message);await loadAdmin()}
-async function saveRate(){const rate=Number($("rateInput").value);if(!Number.isFinite(rate)||rate<0||rate>50)return msg("rateMsg","شرح 0 سے 50 کے درمیان ہونی چاہیے۔",true);const r=await db.from("affiliate_settings").update({commission_rate:rate,updated_at:new Date().toISOString(),updated_by:currentUser.id}).eq("id",1);if(r.error)return msg("rateMsg",r.error.message,true);msg("rateMsg","نئی شرح محفوظ ہوگئی۔ یہ صرف نئے ڈیلیور ہونے والے آرڈرز پر لاگو ہوگی۔")}
-$("signupBtn").onclick=signup;$("loginBtn").onclick=login;$("applyBtn").onclick=apply;$("withdrawBtn").onclick=withdraw;$("refreshAdmin").onclick=loadAdmin;$("saveRate").onclick=saveRate;
+$("signupBtn").onclick=signup;$("loginBtn").onclick=login;$("applyBtn").onclick=apply;$("withdrawBtn").onclick=withdraw;
 async function loadAffiliateProducts(){
  const sel=$("affiliateProductSelect");if(!sel)return;sel.innerHTML='<option value="">مصنوعات لوڈ ہو رہی ہیں…</option>';
  const r=await db.from("products").select("id,name,price,discounted_price,stock").eq("active",true).order("created_at",{ascending:false});
@@ -124,7 +110,7 @@ $("shareLink").onclick=()=>{const u=$("refLink").textContent;if(navigator.share)
 $("logoutBtn").onclick=async()=>{await db.auth.signOut();location.reload()};
 db.auth.onAuthStateChange((_event,session)=>{
  if(session?.user){currentUser=session.user;loadUser();}
- else{currentUser=null;partner=null;isAdmin=false;["signedCard","applyCard","pendingCard","rejectedCard","partnerArea","adminArea"].forEach(id=>show(id,false));show("authCard",true);show("intro",true);}
+ else{currentUser=null;partner=null;["signedCard","applyCard","pendingCard","rejectedCard","partnerArea"].forEach(id=>show(id,false));show("authCard",true);show("intro",true);}
 });
 (async()=>{
  const {data,error}=await db.auth.getSession();
