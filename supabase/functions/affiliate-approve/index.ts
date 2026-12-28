@@ -30,10 +30,20 @@ Deno.serve(async (req: Request) => {
     const url = Deno.env.get("SUPABASE_URL");
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!url || !serviceKey) return response(500, { error: "Supabase server configuration missing" });
+    // Validate the caller's JWT with an explicit Authorization header.
+    // The service key is an API key (not a user JWT) and must never be used
+    // as the bearer token for /auth/v1/user.
+    const authResponse = await fetch(`${url}/auth/v1/user`, {
+      method: "GET",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    const authUser = authResponse.ok ? await authResponse.json() : null;
+    if (!authResponse.ok || !authUser?.id) return response(401, { error: "Invalid admin session" });
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: auth, error: authError } = await admin.auth.getUser(token);
-    if (authError || !auth.user) return response(401, { error: "Invalid admin session" });
-    const { data: adminRow, error: roleError } = await admin.from("store_admins").select("role").eq("user_id", auth.user.id).maybeSingle();
+    const { data: adminRow, error: roleError } = await admin.from("store_admins").select("role").eq("user_id", authUser.id).maybeSingle();
     if (roleError || !["owner", "admin"].includes(String(adminRow?.role || "").toLowerCase())) return response(403, { error: "Not authorized" });
 
     const body = await req.json();
@@ -82,7 +92,7 @@ Deno.serve(async (req: Request) => {
           return response(500, { error: "Could not create partner profile: " + insertError.message });
         }
         const { error: approvePartnerError } = await admin.from("affiliate_partners").update({
-          status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: auth.user.id,
+          status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: authUser.id,
         }).eq("user_id", userId);
         if (approvePartnerError) {
           await admin.from("affiliate_partners").delete().eq("user_id", userId);
@@ -91,7 +101,7 @@ Deno.serve(async (req: Request) => {
           return response(500, { error: "Could not approve partner profile: " + approvePartnerError.message });
         }
         const { error: approveAppError } = await admin.from("affiliate_applications").update({
-          status: "approved", partner_user_id: userId, reviewed_at: new Date().toISOString(), reviewed_by: auth.user.id,
+          status: "approved", partner_user_id: userId, reviewed_at: new Date().toISOString(), reviewed_by: authUser.id,
         }).eq("id", recordId).eq("status", "processing");
         if (approveAppError) {
           await admin.from("affiliate_partners").delete().eq("user_id", userId);
