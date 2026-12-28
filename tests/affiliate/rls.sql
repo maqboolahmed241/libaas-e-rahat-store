@@ -1,4 +1,5 @@
 -- Additional RLS tests run against the disposable CI database after lifecycle.sql.
+-- Keep this suite independent of the production Supabase project.
 insert into auth.users(id) values
  ('10000000-0000-4000-8000-000000000001'),
  ('10000000-0000-4000-8000-000000000002'),
