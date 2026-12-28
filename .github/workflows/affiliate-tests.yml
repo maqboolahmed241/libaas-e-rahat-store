@@ -49,8 +49,8 @@ jobs:
           import re
           for filename in ("affiliate.html", "affiliate-test.html", "index.html"):
               html = Path(filename).read_text()
-              blocks = re.findall(r"<script\\b([^>]*)>([\\s\\S]*?)</script>", html, re.I)
-              inline = [body for attrs, body in blocks if not re.search(r"\\bsrc\\s*=", attrs, re.I) and body.strip()]
+              blocks = re.findall(r"<script\b([^>]*)>([\s\S]*?)</script>", html, re.I)
+              inline = [body for attrs, body in blocks if not re.search(r"\bsrc\s*=", attrs, re.I) and body.strip()]
               if not inline:
                   raise SystemExit(f"No inline JavaScript found in {filename}")
               for i, body in enumerate(inline):
