@@ -1,0 +1,97 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
+const APP_URL = "https://maqboolahmed241.github.io/libaas-e-rahat-store/affiliate.html";
+const CORS = {
+  "Access-Control-Allow-Origin": "https://maqboolahmed241.github.io",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json",
+};
+function response(status: number, body: Record<string, unknown>) {
+  return new Response(JSON.stringify(body), { status, headers: CORS });
+}
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return response(405, { error: "Method not allowed" });
+  try {
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+    if (!token) return response(401, { error: "Admin session required" });
+    const url = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!url || !serviceKey) return response(500, { error: "Supabase server configuration missing" });
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: auth, error: authError } = await admin.auth.getUser(token);
+    if (authError || !auth.user) return response(401, { error: "Invalid admin session" });
+    const { data: adminRow, error: roleError } = await admin.from("store_admins").select("role").eq("user_id", auth.user.id).maybeSingle();
+    if (roleError || !["owner", "admin"].includes(String(adminRow?.role || "").toLowerCase())) return response(403, { error: "Not authorized" });
+
+    const body = await req.json();
+    const action = String(body.action || "");
+    const recordId = String(body.record_id || "");
+    let userId = "";
+    let phone = "";
+    let fullName = "";
+
+    if (action === "partner_link") {
+      const { data: partner, error } = await admin.from("affiliate_partners").select("user_id,full_name,phone,status").eq("user_id", recordId).maybeSingle();
+      if (error || !partner || partner.status !== "approved") return response(404, { error: "Approved partner not found" });
+      userId = partner.user_id; phone = partner.phone; fullName = partner.full_name;
+    } else if (action === "approve_application" || action === "resend_application") {
+      const { data: app, error } = await admin.from("affiliate_applications").select("*").eq("id", recordId).maybeSingle();
+      if (error || !app) return response(404, { error: "Application not found" });
+      if (app.status === "rejected") return response(409, { error: "Rejected application cannot be activated" });
+      phone = app.phone; fullName = app.full_name; userId = app.partner_user_id || "";
+
+      if (!userId) {
+        if (action !== "approve_application" || app.status !== "pending") return response(409, { error: "Application must be approved first" });
+        const internalEmail = "affiliate-" + app.id.replace(/-/g, "") + "@partners.libaas.invalid";
+        const created = await admin.auth.admin.createUser({
+          email: internalEmail,
+          password: crypto.randomUUID() + crypto.randomUUID() + crypto.randomUUID(),
+          email_confirm: true,
+          user_metadata: { affiliate_application_id: app.id, login_method: "one_time_magic_link" },
+        });
+        if (created.error || !created.data.user) return response(500, { error: "Could not create partner identity: " + (created.error?.message || "unknown error") });
+        userId = created.data.user.id;
+        const { error: insertError } = await admin.from("affiliate_partners").insert({
+          user_id: userId, full_name: app.full_name, phone: app.phone,
+          payout_method: app.payout_method, payout_account_name: app.payout_account_name,
+          payout_account_number: app.payout_account_number, status: "pending",
+        });
+        if (insertError) {
+          await admin.auth.admin.deleteUser(userId);
+          return response(500, { error: "Could not create partner profile: " + insertError.message });
+        }
+        const { error: approvePartnerError } = await admin.from("affiliate_partners").update({
+          status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: auth.user.id,
+        }).eq("user_id", userId);
+        if (approvePartnerError) {
+          await admin.from("affiliate_partners").delete().eq("user_id", userId);
+          await admin.auth.admin.deleteUser(userId);
+          return response(500, { error: "Could not approve partner profile: " + approvePartnerError.message });
+        }
+        const { error: approveAppError } = await admin.from("affiliate_applications").update({
+          status: "approved", partner_user_id: userId, reviewed_at: new Date().toISOString(), reviewed_by: auth.user.id,
+        }).eq("id", app.id).eq("status", "pending");
+        if (approveAppError) {
+          await admin.from("affiliate_partners").delete().eq("user_id", userId);
+          await admin.auth.admin.deleteUser(userId);
+          return response(500, { error: "Could not save application approval: " + approveAppError.message });
+        }
+      } else if (app.status !== "approved") {
+        return response(409, { error: "Application and partner status are inconsistent" });
+      }
+    } else {
+      return response(400, { error: "Unknown action" });
+    }
+
+    const { data: userData, error: userError } = await admin.auth.admin.getUserById(userId);
+    if (userError || !userData.user?.email) return response(500, { error: "Partner login identity not found" });
+    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+      type: "magiclink", email: userData.user.email, options: { redirectTo: APP_URL },
+    });
+    if (linkError || !linkData.properties?.action_link) return response(500, { error: "Could not create one-time dashboard link: " + (linkError?.message || "unknown error") });
+    return response(200, { login_url: linkData.properties.action_link, phone, full_name: fullName });
+  } catch (error) {
+    return response(500, { error: error instanceof Error ? error.message : "Unexpected server error" });
+  }
+});
