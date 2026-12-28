@@ -9,6 +9,18 @@ const CORS = {
 function response(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: CORS });
 }
+async function makeReferralCode(admin: any): Promise<string> {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const bytes = new Uint32Array(1);
+    crypto.getRandomValues(bytes);
+    const code = "LR" + String(bytes[0] % 100000000).padStart(8, "0");
+    const { data, error } = await admin.from("affiliate_partners").select("user_id").eq("referral_code", code).maybeSingle();
+    if (error) throw new Error("Referral code check failed: " + error.message);
+    if (!data) return code;
+  }
+  throw new Error("Could not allocate a unique referral code. Please retry.");
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return response(405, { error: "Method not allowed" });
@@ -60,7 +72,7 @@ Deno.serve(async (req: Request) => {
         }
         userId = created.data.user.id;
         const { error: insertError } = await admin.from("affiliate_partners").insert({
-          user_id: userId, full_name: claimed.full_name, phone: claimed.phone,
+          user_id: userId, full_name: claimed.full_name, phone: claimed.phone, referral_code: await makeReferralCode(admin),
           payout_method: claimed.payout_method, payout_account_name: claimed.payout_account_name,
           payout_account_number: claimed.payout_account_number, status: "pending",
         });
@@ -95,10 +107,16 @@ Deno.serve(async (req: Request) => {
     const { data: userData, error: userError } = await admin.auth.admin.getUserById(userId);
     if (userError || !userData.user?.email) return response(500, { error: "Partner login identity not found" });
     const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
-      type: "magiclink", email: userData.user.email, options: { redirectTo: APP_URL },
+      type: "magiclink", email: userData.user.email,
     });
-    if (linkError || !linkData.properties?.action_link) return response(500, { error: "Could not create one-time dashboard link: " + (linkError?.message || "unknown error") });
-    return response(200, { login_url: linkData.properties.action_link, phone, full_name: fullName });
+    const tokenHash = linkData?.properties?.hashed_token;
+    if (linkError || !tokenHash) return response(500, { error: "Could not create one-time dashboard token: " + (linkError?.message || "Supabase did not return a token hash") });
+    // The page verifies this token directly with supabase.auth.verifyOtp().
+    // This avoids the intermediate GoTrue action_link redirect that failed on mobile.
+    const loginUrl = new URL(APP_URL);
+    loginUrl.searchParams.set("token_hash", tokenHash);
+    loginUrl.searchParams.set("type", "magiclink");
+    return response(200, { login_url: loginUrl.toString(), phone, full_name: fullName });
   } catch (error) {
     return response(500, { error: error instanceof Error ? error.message : "Unexpected server error" });
   }
