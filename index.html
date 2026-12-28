@@ -1909,6 +1909,7 @@ function openNewsletterGmailCampaign(){
 }
 
 
+let affiliatePayoutAccounts=[];
 async function loadAffiliateAdmin(){
  if(!["owner","admin"].includes(String(currentAdminRole||"").toLowerCase()))return;
  const status=document.getElementById("affAdminStatus");
@@ -1917,10 +1918,11 @@ async function loadAffiliateAdmin(){
   db.from("affiliate_partners").select("*").order("created_at",{ascending:false}),
   db.from("affiliate_payout_requests").select("*").order("requested_at",{ascending:false}),
   db.from("affiliate_settings").select("*").eq("id",1).maybeSingle(),
-  db.from("affiliate_commissions").select("*").order("created_at",{ascending:false})
+  db.from("affiliate_commissions").select("*").order("created_at",{ascending:false}),
+  db.from("store_settings").select("payment_accounts").eq("id",1).maybeSingle()
  ]);
  const err=results.find(x=>x.error);if(err){status.textContent="ریکارڈ لوڈ نہیں ہوئے: "+err.error.message;return;}
- const partners=results[0].data||[],payouts=results[1].data||[],setting=results[2].data,rows=results[3].data||[];
+ const partners=results[0].data||[],payouts=results[1].data||[],setting=results[2].data,rows=results[3].data||[],settings=results[4].data||{};affiliatePayoutAccounts=Array.isArray(settings.payment_accounts)?settings.payment_accounts:[];
  const eligible=rows.filter(c=>["available","paid"].includes(c.status));
  const fmt=n=>"PKR "+Number(n||0).toLocaleString("en-PK");
  document.getElementById("affAdminSales").textContent=fmt(eligible.reduce((n,c)=>n+Number(c.sale_amount_pkr||0),0));
@@ -1930,7 +1932,16 @@ async function loadAffiliateAdmin(){
  document.getElementById("affiliatePendingCount").textContent=String(partners.filter(p=>p.status==="pending").length);
  document.getElementById("affAdminPartners").innerHTML=partners.length?partners.map(p=>'<div class="admin-item"><div><b>'+esc(p.full_name)+'</b> <span class="pill">'+esc(p.status)+'</span><br><small>'+esc(p.phone)+' • '+esc(p.payout_method)+' • '+esc(p.payout_account_name)+' • '+esc(p.payout_account_number)+' • '+esc(p.referral_code)+'</small></div><div class="row">'+(p.status!=="approved"?'<button class="smallbtn" onclick="reviewAffiliatePartner(\''+esc(p.user_id)+'\',\'approved\')">منظور کریں</button>':'')+(p.status!=="rejected"?'<button class="smallbtn" onclick="reviewAffiliatePartner(\''+esc(p.user_id)+'\',\'rejected\')">مسترد</button>':'')+(p.status!=="suspended"?'<button class="smallbtn danger" onclick="reviewAffiliatePartner(\''+esc(p.user_id)+'\',\'suspended\')">معطل</button>':'')+'</div></div>').join(""):"کوئی پارٹنر درخواست نہیں۔";
  document.getElementById("affAdminCommissions").innerHTML=rows.length?rows.map(c=>'<div class="admin-item"><div><b>'+esc(c.order_no||c.order_id||"آرڈر")+'</b><br><small>پارٹنر: '+esc(c.partner_id)+' • سیل: '+fmt(c.sale_amount_pkr)+' • کمیشن: '+fmt(c.commission_amount_pkr)+' • '+esc(c.status)+'</small></div></div>').join(""):"ابھی کوئی کمیشن ریکارڈ نہیں۔";
- document.getElementById("affAdminPayouts").innerHTML=payouts.length?payouts.map(p=>'<div class="admin-item"><div><b>'+fmt(p.amount_pkr)+'</b> <span class="pill">'+esc(p.status)+'</span><br><small>'+esc(p.payout_method)+' • '+esc(p.account_name)+' • '+esc(p.account_number)+'</small></div><div class="row">'+(p.status==="pending"?'<button class="smallbtn" onclick="reviewAffiliatePayout(\''+esc(p.id)+'\',\'approved\')">منظور</button><button class="smallbtn danger" onclick="reviewAffiliatePayout(\''+esc(p.id)+'\',\'rejected\')">مسترد</button>':'')+(p.status==="approved"?'<button class="smallbtn" onclick="reviewAffiliatePayout(\''+esc(p.id)+'\',\'paid\')">ادا کر دیا</button>':'')+'</div></div>').join(""):"کوئی ادائیگی درخواست نہیں۔";
+ document.getElementById("affAdminPayouts").innerHTML=payouts.length?payouts.map(p=>{
+  const pid=esc(p.id),accounts=Array.isArray(settings.payment_accounts)?settings.payment_accounts:[];
+  const opts=accounts.map((a,i)=>'<option value="'+i+'">'+esc(a.service||"اکاؤنٹ")+' • '+esc(a.holder||"")+' • '+esc(a.number||a.iban||"")+'</option>').join("");
+  return `<div class="admin-item" style="display:block">
+   <div><b>\${fmt(p.amount_pkr)}</b> <span class="pill">\${esc(p.status)}</span><br><small>\${esc(p.payout_method)} • \${esc(p.account_name)} • \${esc(p.account_number)}</small></div>
+   <div class="row">\${p.status==="pending"?'<button class="smallbtn" onclick="reviewAffiliatePayout(&quot;'+pid+'&quot;,&quot;approved&quot;)">منظور</button><button class="smallbtn danger" onclick="reviewAffiliatePayout(&quot;'+pid+'&quot;,&quot;rejected&quot;)">مسترد</button>':""}</div>
+   \${p.status==="approved"?'<div class="field"><label>Transaction ID</label><input id="affTx_'+pid+'" placeholder="ٹرانزیکشن آئی ڈی"></div><div class="field"><label>ایڈمن کا ادائیگی اکاؤنٹ</label><select id="affPayAccount_'+pid+'">'+opts+'</select></div><div class="field"><label>ادائیگی کی رسید (تصویر یا PDF، زیادہ سے زیادہ 5MB)</label><input id="affReceipt_'+pid+'" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></div><button class="smallbtn" onclick="markAffiliatePayoutPaid(&quot;'+pid+'&quot;)">رسید کے ساتھ ادا شدہ محفوظ کریں</button>':""}
+   \${p.status==="paid"?'<p><small>Transaction ID: '+esc(p.payment_transaction_id||"درج نہیں")+'<br>ادائیگی اکاؤنٹ: '+esc(p.payment_account_service||"")+' • '+esc(p.payment_account_number||"")+'</small></p>'+(p.payment_receipt_path?'<button class="smallbtn" onclick="viewAffiliateReceipt(&quot;'+pid+'&quot;)">رسید دیکھیں</button>':""):""}
+  </div>`;
+ }).join(""):"کوئی ادائیگی درخواست نہیں۔";
  status.textContent="Affiliate ریکارڈ تازہ ہوگیا۔";
 }
 async function reviewAffiliatePartner(userId,status){
@@ -1938,6 +1949,28 @@ async function reviewAffiliatePartner(userId,status){
  if(!confirm("پارٹنر کی حالت "+status+" کرنا چاہتے ہیں؟"))return;
  const r=await db.from("affiliate_partners").update({status:status,reviewed_at:new Date().toISOString(),reviewed_by:currentAdminUser.id}).eq("user_id",userId);
  if(r.error)return alert("محفوظ نہیں ہوا: "+r.error.message);await loadAffiliateAdmin();
+}
+async function markAffiliatePayoutPaid(id){
+ if(!["owner","admin"].includes(String(currentAdminRole||"").toLowerCase()))return alert("اجازت نہیں۔");
+ const tx=document.getElementById("affTx_"+id)?.value.trim(),sel=document.getElementById("affPayAccount_"+id),file=document.getElementById("affReceipt_"+id)?.files?.[0];
+ if(!tx)return alert("Transaction ID درج کریں۔");
+ if(!sel||!affiliatePayoutAccounts[Number(sel.value)])return alert("ایڈمن کا ادائیگی اکاؤنٹ منتخب کریں۔");
+ if(!file)return alert("ادائیگی کی رسید اپ لوڈ کریں۔");
+ if(file.size>5*1024*1024||!["image/jpeg","image/png","image/webp","application/pdf"].includes(file.type))return alert("رسید JPG، PNG، WEBP یا PDF ہو اور 5MB سے کم ہو۔");
+ const account=affiliatePayoutAccounts[Number(sel.value)],ext=({"image/jpeg":"jpg","image/png":"png","image/webp":"webp","application/pdf":"pdf"})[file.type],path=id+"/"+Date.now()+"."+ext;
+ const upload=await db.storage.from("affiliate-payment-receipts").upload(path,file,{contentType:file.type,upsert:false});
+ if(upload.error)return alert("رسید اپ لوڈ نہیں ہوئی: "+upload.error.message);
+ const patch={status:"paid",processed_at:new Date().toISOString(),processed_by:currentAdminUser.id,payment_transaction_id:tx,payment_account_service:account.service||"",payment_account_holder:account.holder||"",payment_account_number:account.number||account.iban||"",payment_receipt_path:path};
+ const saved=await db.from("affiliate_payout_requests").update(patch).eq("id",id).eq("status","approved");
+ if(saved.error){await db.storage.from("affiliate-payment-receipts").remove([path]);return alert("ادائیگی محفوظ نہیں ہوئی: "+saved.error.message);}
+ alert("ادائیگی کی تفصیل اور رسید محفوظ ہوگئی۔");await loadAffiliateAdmin();
+}
+async function viewAffiliateReceipt(id){
+ const r=await db.from("affiliate_payout_requests").select("payment_receipt_path").eq("id",id).maybeSingle();
+ if(r.error||!r.data?.payment_receipt_path)return alert("رسید دستیاب نہیں۔");
+ const s=await db.storage.from("affiliate-payment-receipts").createSignedUrl(r.data.payment_receipt_path,300);
+ if(s.error)return alert("رسید نہیں کھل سکی: "+s.error.message);
+ window.open(s.data.signedUrl,"_blank","noopener");
 }
 async function reviewAffiliatePayout(id,status){
  if(!["owner","admin"].includes(String(currentAdminRole||"").toLowerCase()))return alert("اجازت نہیں۔");
