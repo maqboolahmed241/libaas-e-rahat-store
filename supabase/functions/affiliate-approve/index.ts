@@ -13,7 +13,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return response(405, { error: "Method not allowed" });
   try {
-    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     if (!token) return response(401, { error: "Admin session required" });
     const url = Deno.env.get("SUPABASE_URL");
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -36,29 +36,37 @@ Deno.serve(async (req: Request) => {
       if (error || !partner || partner.status !== "approved") return response(404, { error: "Approved partner not found" });
       userId = partner.user_id; phone = partner.phone; fullName = partner.full_name;
     } else if (action === "approve_application" || action === "resend_application") {
-      const { data: app, error } = await admin.from("affiliate_applications").select("*").eq("id", recordId).maybeSingle();
-      if (error || !app) return response(404, { error: "Application not found" });
-      if (app.status === "rejected") return response(409, { error: "Rejected application cannot be activated" });
-      phone = app.phone; fullName = app.full_name; userId = app.partner_user_id || "";
+      const { data: found, error } = await admin.from("affiliate_applications").select("*").eq("id", recordId).maybeSingle();
+      if (error || !found) return response(404, { error: "Application not found" });
+      phone = found.phone; fullName = found.full_name;
 
-      if (!userId) {
-        if (action !== "approve_application" || app.status !== "pending") return response(409, { error: "Application must be approved first" });
-        const internalEmail = "affiliate-" + app.id.replace(/-/g, "") + "@partners.libaas.invalid";
+      if (action === "resend_application") {
+        if (found.status !== "approved" || !found.partner_user_id) return response(409, { error: "Application is not an approved partner yet" });
+        userId = found.partner_user_id;
+      } else {
+        const { data: claimed, error: claimError } = await admin.from("affiliate_applications")
+          .update({ status: "processing" }).eq("id", recordId).eq("status", "pending").select("*").maybeSingle();
+        if (claimError || !claimed) return response(409, { error: "یہ درخواست پہلے ہی زیرِ کارروائی ہے یا اس کی منظوری ہو چکی ہے" });
+        const internalEmail = "affiliate-" + claimed.id.replace(/-/g, "") + "@partners.libaas.invalid";
         const created = await admin.auth.admin.createUser({
           email: internalEmail,
           password: crypto.randomUUID() + crypto.randomUUID() + crypto.randomUUID(),
           email_confirm: true,
-          user_metadata: { affiliate_application_id: app.id, login_method: "one_time_magic_link" },
+          user_metadata: { affiliate_application_id: claimed.id, login_method: "one_time_magic_link" },
         });
-        if (created.error || !created.data.user) return response(500, { error: "Could not create partner identity: " + (created.error?.message || "unknown error") });
+        if (created.error || !created.data.user) {
+          await admin.from("affiliate_applications").update({ status: "pending" }).eq("id", recordId).eq("status", "processing");
+          return response(500, { error: "Could not create partner identity: " + (created.error?.message || "unknown error") });
+        }
         userId = created.data.user.id;
         const { error: insertError } = await admin.from("affiliate_partners").insert({
-          user_id: userId, full_name: app.full_name, phone: app.phone,
-          payout_method: app.payout_method, payout_account_name: app.payout_account_name,
-          payout_account_number: app.payout_account_number, status: "pending",
+          user_id: userId, full_name: claimed.full_name, phone: claimed.phone,
+          payout_method: claimed.payout_method, payout_account_name: claimed.payout_account_name,
+          payout_account_number: claimed.payout_account_number, status: "pending",
         });
         if (insertError) {
           await admin.auth.admin.deleteUser(userId);
+          await admin.from("affiliate_applications").update({ status: "pending" }).eq("id", recordId).eq("status", "processing");
           return response(500, { error: "Could not create partner profile: " + insertError.message });
         }
         const { error: approvePartnerError } = await admin.from("affiliate_partners").update({
@@ -67,18 +75,18 @@ Deno.serve(async (req: Request) => {
         if (approvePartnerError) {
           await admin.from("affiliate_partners").delete().eq("user_id", userId);
           await admin.auth.admin.deleteUser(userId);
+          await admin.from("affiliate_applications").update({ status: "pending" }).eq("id", recordId).eq("status", "processing");
           return response(500, { error: "Could not approve partner profile: " + approvePartnerError.message });
         }
         const { error: approveAppError } = await admin.from("affiliate_applications").update({
           status: "approved", partner_user_id: userId, reviewed_at: new Date().toISOString(), reviewed_by: auth.user.id,
-        }).eq("id", app.id).eq("status", "pending");
+        }).eq("id", recordId).eq("status", "processing");
         if (approveAppError) {
           await admin.from("affiliate_partners").delete().eq("user_id", userId);
           await admin.auth.admin.deleteUser(userId);
+          await admin.from("affiliate_applications").update({ status: "pending", partner_user_id: null, reviewed_at: null, reviewed_by: null }).eq("id", recordId).eq("status", "processing");
           return response(500, { error: "Could not save application approval: " + approveAppError.message });
         }
-      } else if (app.status !== "approved") {
-        return response(409, { error: "Application and partner status are inconsistent" });
       }
     } else {
       return response(400, { error: "Unknown action" });
