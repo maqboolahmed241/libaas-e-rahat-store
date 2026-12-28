@@ -5,6 +5,7 @@ on:
     branches: [feature/affiliate-marketing]
     paths:
       - "supabase/migrations/**"
+      - "supabase/functions/affiliate-approve/**"
       - "tests/affiliate/**"
       - "affiliate.html"
       - "affiliate-test.html"
@@ -14,9 +15,11 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/**"
+      - "supabase/functions/affiliate-approve/**"
       - "tests/affiliate/**"
       - "affiliate.html"
       - "affiliate-test.html"
+      - "index.html"
       - ".github/workflows/affiliate-tests.yml"
 
 jobs:
@@ -46,8 +49,8 @@ jobs:
           import re
           for filename in ("affiliate.html", "affiliate-test.html", "index.html"):
               html = Path(filename).read_text()
-              blocks = re.findall(r"<script\b([^>]*)>([\s\S]*?)</script>", html, re.I)
-              inline = [body for attrs, body in blocks if not re.search(r"\bsrc\s*=", attrs, re.I) and body.strip()]
+              blocks = re.findall(r"<script\\b([^>]*)>([\\s\\S]*?)</script>", html, re.I)
+              inline = [body for attrs, body in blocks if not re.search(r"\\bsrc\\s*=", attrs, re.I) and body.strip()]
               if not inline:
                   raise SystemExit(f"No inline JavaScript found in {filename}")
               for i, body in enumerate(inline):
@@ -70,10 +73,18 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d affiliate_test -v ON_ERROR_STOP=1 -f tests/affiliate/fixture.sql
-      - name: Apply affiliate migration to disposable database
+      - name: Apply base affiliate migration to disposable database
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d affiliate_test -v ON_ERROR_STOP=1 -f supabase/migrations/202612270001_affiliate_marketing.sql
+      - name: Apply simple application migration to disposable database
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d affiliate_test -v ON_ERROR_STOP=1 -f supabase/migrations/202612280002_affiliate_simple_applications.sql
+      - name: Verify public application intake and admin-only visibility
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d affiliate_test -v ON_ERROR_STOP=1 -f tests/affiliate/simple-applications.sql
       - name: Verify affiliate lifecycle, attribution, commissions and payouts
         env:
           PGPASSWORD: postgres
@@ -82,3 +93,13 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d affiliate_test -v ON_ERROR_STOP=1 -f tests/affiliate/rls.sql
+
+  edge-function-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check admin approval and magic-link function
+        run: deno check supabase/functions/affiliate-approve/index.ts
