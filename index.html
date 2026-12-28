@@ -1934,12 +1934,12 @@ async function loadAffiliateAdmin(){
  document.getElementById("affAdminPayouts").innerHTML=payouts.length?payouts.map(p=>{
   const pid=esc(p.id),accounts=Array.isArray(settings.payment_accounts)?settings.payment_accounts:[];
   const opts=accounts.map((a,i)=>'<option value="'+i+'">'+esc(a.service||"اکاؤنٹ")+' • '+esc(a.holder||"")+' • '+esc(a.number||a.iban||"")+'</option>').join("");
-  return \`<div class="admin-item" style="display:block">
+  return `<div class="admin-item" style="display:block">
    <div><b>\${fmt(p.amount_pkr)}</b> <span class="pill">\${esc(p.status)}</span><br><small>\${esc(p.payout_method)} • \${esc(p.account_name)} • \${esc(p.account_number)}</small></div>
    <div class="row">\${p.status==="pending"?'<button class="smallbtn" onclick="reviewAffiliatePayout(&quot;'+pid+'&quot;,&quot;approved&quot;)">منظور</button><button class="smallbtn danger" onclick="reviewAffiliatePayout(&quot;'+pid+'&quot;,&quot;rejected&quot;)">مسترد</button>':""}</div>
    \${p.status==="approved"?'<div class="field"><label>Transaction ID</label><input id="affTx_'+pid+'" placeholder="ٹرانزیکشن آئی ڈی"></div><div class="field"><label>ایڈمن کا ادائیگی اکاؤنٹ</label><select id="affPayAccount_'+pid+'">'+opts+'</select></div><div class="field"><label>ادائیگی کی رسید (تصویر یا PDF، زیادہ سے زیادہ 5MB)</label><input id="affReceipt_'+pid+'" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></div><button class="smallbtn" onclick="markAffiliatePayoutPaid(&quot;'+pid+'&quot;)">رسید کے ساتھ ادا شدہ محفوظ کریں</button>':""}
    \${p.status==="paid"?'<p><small>Transaction ID: '+esc(p.payment_transaction_id||"درج نہیں")+'<br>ادائیگی اکاؤنٹ: '+esc(p.payment_account_service||"")+' • '+esc(p.payment_account_number||"")+'</small></p>'+(p.payment_receipt_path?'<button class="smallbtn" onclick="viewAffiliateReceipt(&quot;'+pid+'&quot;)">رسید دیکھیں</button>':""):""}
-  </div>\`;
+  </div>`;
  }).join(""):"کوئی ادائیگی درخواست نہیں۔";
  status.textContent="Affiliate ریکارڈ تازہ ہوگیا۔";
 }
