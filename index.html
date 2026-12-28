@@ -1933,7 +1933,7 @@ async function loadAffiliateAdmin(){
  document.getElementById("affiliatePendingCount").textContent=String(partners.filter(p=>p.status==="pending").length+applications.filter(p=>p.status==="pending").length);
 
  document.getElementById("affAdminApplications").innerHTML=applications.length?applications.map(p=>{
-  const actions=p.status==="pending"?'<button class="smallbtn" onclick="approveAffiliateApplication(\\''+esc(p.id)+'\\')">منظوری دیں اور ڈیش بورڈ بنائیں</button><button class="smallbtn danger" onclick="reviewAffiliateApplication(\\''+esc(p.id)+'\\',\\'rejected\\')">مسترد</button>':p.status==="approved"?'<button class="smallbtn" onclick="generateAffiliateApplicationLink(\\''+esc(p.id)+'\\')">نیا ڈیش بورڈ لنک</button>':"";
+  const actions=p.status==="pending"?'<button class="smallbtn" onclick="approveAffiliateApplication(\\''+esc(p.id)+'\\')">منظوری دیں اور ڈیش بورڈ بنائیں</button><button class="smallbtn danger" onclick="reviewAffiliateApplication(\\''+esc(p.id)+'\\',\\'rejected\\')">مسترد</button>':p.status==="processing"?'<small>منظوری جاری ہے…</small>':p.status==="approved"?'<button class="smallbtn" onclick="generateAffiliateApplicationLink(\\''+esc(p.id)+'\\')">نیا ڈیش بورڈ لنک</button>':"";
   return '<div class="admin-item" id="affApplicationRow_'+esc(p.id)+'"><div><b>'+esc(p.full_name)+'</b> <span class="pill">'+esc(p.status)+'</span><br><small>'+esc(p.phone)+' • '+esc(p.payout_method)+' • '+esc(p.payout_account_name)+' • '+esc(p.payout_account_number)+'<br>'+new Date(p.created_at).toLocaleString("ur-PK")+'</small></div><div class="row">'+actions+'</div><div id="affApplicationLinks_'+esc(p.id)+'"></div></div>';
  }).join(""):"ابھی کوئی نئی درخواست موصول نہیں ہوئی۔";
  document.getElementById("affAdminPartners").innerHTML=partners.length?partners.map(p=>'<div class="admin-item"><div><b>'+esc(p.full_name)+'</b> <span class="pill">'+esc(p.status)+'</span><br><small>'+esc(p.phone)+' • '+esc(p.payout_method)+' • '+esc(p.payout_account_name)+' • '+esc(p.payout_account_number)+' • '+esc(p.referral_code)+'</small></div><div class="row">'+(p.status==="approved"?'<button class="smallbtn" onclick="generateAffiliatePartnerLink(\\''+esc(p.user_id)+'\\')">نیا ڈیش بورڈ لنک</button>':'')+(p.status!=="approved"?'<button class="smallbtn" onclick="reviewAffiliatePartner(\\''+esc(p.user_id)+'\\',\\'approved\\')">منظور کریں</button>':'')+(p.status!=="rejected"?'<button class="smallbtn" onclick="reviewAffiliatePartner(\\''+esc(p.user_id)+'\\',\\'rejected\\')">مسترد</button>':'')+(p.status!=="suspended"?'<button class="smallbtn danger" onclick="reviewAffiliatePartner(\\''+esc(p.user_id)+'\\',\\'suspended\\')">معطل</button>':'')+'</div><div id="affPartnerLinks_'+esc(p.user_id)+'"></div></div>').join(""):"کوئی پارٹنر درخواست نہیں۔";
@@ -1968,14 +1968,14 @@ async function requestAffiliateAccessLink(action,recordId,containerId){
  if(!["owner","admin"].includes(String(currentAdminRole||"").toLowerCase()))return alert("اجازت نہیں۔");
  const box=document.getElementById(containerId);if(box)box.textContent="محفوظ ڈیش بورڈ لنک بنایا جا رہا ہے…";
  const r=await db.functions.invoke("affiliate-approve",{body:{action,record_id:recordId}});
- if(r.error){if(box)box.textContent="لنک نہیں بن سکا: "+r.error.message;return alert("ڈیش بورڈ لنک نہیں بن سکا: "+r.error.message);}
- const d=r.data||{};if(!d.login_url){if(box)box.textContent=d.error||"سرور نے لاگ اِن لنک واپس نہیں کیا۔";return;}
- affiliateShareLinks(containerId,d.phone,d.full_name,d.login_url);
+ if(r.error){if(box)box.textContent="لنک نہیں بن سکا: "+r.error.message;alert("ڈیش بورڈ لنک نہیں بن سکا: "+r.error.message);return false;}
+ const d=r.data||{};if(!d.login_url){if(box)box.textContent=d.error||"سرور نے لاگ اِن لنک واپس نہیں کیا۔";return false;}
+ affiliateShareLinks(containerId,d.phone,d.full_name,d.login_url);return true;
 }
 async function approveAffiliateApplication(id){
  if(!confirm("درخواست منظور کرکے پارٹنر اکاؤنٹ اور ڈیش بورڈ بنانا چاہتے ہیں؟"))return;
- await requestAffiliateAccessLink("approve_application",id,"affApplicationLinks_"+id);
- const row=document.getElementById("affApplicationRow_"+id);if(row){const pill=row.querySelector(".pill");if(pill)pill.textContent="approved";const btn=row.querySelector("button");if(btn){btn.textContent="ڈیش بورڈ لنک تیار ہے";btn.disabled=true;}}
+ const ok=await requestAffiliateAccessLink("approve_application",id,"affApplicationLinks_"+id);if(!ok)return;
+ const row=document.getElementById("affApplicationRow_"+id);if(row){const pill=row.querySelector(".pill");if(pill)pill.textContent="approved";const actions=row.querySelector(".row");if(actions)actions.innerHTML='<button class="smallbtn" onclick="generateAffiliateApplicationLink(\''+id+'\')">نیا ڈیش بورڈ لنک</button>';}
 }
 async function generateAffiliateApplicationLink(id){await requestAffiliateAccessLink("resend_application",id,"affApplicationLinks_"+id);}
 async function generateAffiliatePartnerLink(userId){await requestAffiliateAccessLink("partner_link",userId,"affPartnerLinks_"+userId);}
