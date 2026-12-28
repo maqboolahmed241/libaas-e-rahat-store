@@ -110,21 +110,21 @@ end $$;
 -- continue changing order statuses, but cannot manage Affiliate finances.
 -- Affiliate partners and unrelated users must not update store orders.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
-do $ begin
+do $$ begin
   begin
     perform * from public.admin_set_order_status('20000000-0000-4000-8000-000000000011','returned');
     raise exception 'Affiliate partner unexpectedly changed store order status';
   exception when others then
     if sqlerrm = 'Affiliate partner unexpectedly changed store order status' then raise; end if;
   end;
-end $;
+end $$;
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',false);
-do $ begin
+do $$ begin
   if public.affiliate_is_store_admin() then
     raise exception 'Staff must not be treated as an Affiliate financial administrator';
   end if;
-end $;
+end $$;
 select * from public.admin_set_order_status('20000000-0000-4000-8000-000000000011','returned');
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',false);
