@@ -111,6 +111,19 @@ db.auth.onAuthStateChange((_event,session)=>{
  else{currentUser=null;partner=null;["signedCard","pendingCard","rejectedCard","partnerArea"].forEach(id=>show(id,false));show("authCard",false);show("applyCard",true);show("intro",true);}
 });
 (async()=>{
+ const params=new URLSearchParams(location.search);
+ const tokenHash=params.get("token_hash");
+ const tokenType=params.get("type");
+ if(tokenHash&&tokenType==="magiclink"){
+  const verified=await db.auth.verifyOtp({token_hash:tokenHash,type:"magiclink"});
+  params.delete("token_hash");params.delete("type");
+  const cleanUrl=location.pathname+(params.toString()?"?"+params.toString():"");
+  history.replaceState({},document.title,cleanUrl);
+  if(verified.error){msg("applyMsg","ڈیش بورڈ لنک کی تصدیق نہیں ہو سکی: "+verified.error.message+"۔ ایڈمن سے نیا لنک منگوائیں۔",true);return;}
+  currentUser=verified.data.user;
+  await loadUser();
+  return;
+ }
  const {data,error}=await db.auth.getSession();
  if(error){msg("applyMsg","سیشن چیک نہیں ہوسکا: "+error.message,true);return;}
  if(data.session){currentUser=data.session.user;await loadUser();}
