@@ -106,30 +106,28 @@ begin
  if n <> 1 then raise exception 'Admin update changed immutable payout request details'; end if;
 end $$;
 
--- Only store owner/admin may set returned/refunded order states through the
--- existing admin RPC; partner and staff accounts must be rejected.
+-- Preserve the existing store-admin order workflow: registered staff can
+-- continue changing order statuses, but cannot manage Affiliate finances.
+-- Affiliate partners and unrelated users must not update store orders.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
-do $$ begin
+do $ begin
   begin
     perform * from public.admin_set_order_status('20000000-0000-4000-8000-000000000011','returned');
     raise exception 'Affiliate partner unexpectedly changed store order status';
   exception when others then
     if sqlerrm = 'Affiliate partner unexpectedly changed store order status' then raise; end if;
   end;
-end $$;
+end $;
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',false);
-do $$ begin
-  begin
-    perform * from public.admin_set_order_status('20000000-0000-4000-8000-000000000011','returned');
-    raise exception 'Staff unexpectedly changed store order status';
-  exception when others then
-    if sqlerrm = 'Staff unexpectedly changed store order status' then raise; end if;
-  end;
-end $$;
+do $ begin
+  if public.affiliate_is_store_admin() then
+    raise exception 'Staff must not be treated as an Affiliate financial administrator';
+  end if;
+end $;
+select * from public.admin_set_order_status('20000000-0000-4000-8000-000000000011','returned');
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',false);
-select * from public.admin_set_order_status('20000000-0000-4000-8000-000000000011','returned');
 select * from public.admin_set_order_status('20000000-0000-4000-8000-000000000012','refunded');
 
 -- Verify resulting rows with the test runner role; authenticated admins use the RPC,
