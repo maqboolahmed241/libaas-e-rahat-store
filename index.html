@@ -1931,17 +1931,12 @@ async function loadAffiliateAdmin(){
  document.getElementById("affAdminPaid").textContent=fmt(rows.reduce((n,c)=>n+Number(c.amount_paid_pkr||0),0));
  document.getElementById("affAdminRate").value=setting?.commission_rate??5;
  document.getElementById("affiliatePendingCount").textContent=String(partners.filter(p=>p.status==="pending").length+applications.filter(p=>p.status==="pending").length);
+
  document.getElementById("affAdminApplications").innerHTML=applications.length?applications.map(p=>{
-  const phone=String(p.phone||"").replace(/\\D/g,"");
-  const waNumber=phone.replace(/^0/,"92");
-  const waMessage="السلام علیکم "+p.full_name+"، لباسِ راحت کی جانب سے آپ کی پارٹنر درخواست کے بارے میں رابطہ ہے۔";
-  const smsMessage="لباسِ راحت: آپ کی پارٹنر درخواست منظور ہوگئی ہے۔ مزید معلومات کے لیے رابطہ کریں۔";
-  const waUrl="https://wa.me/"+waNumber+"?text="+encodeURIComponent(waMessage);
-  const smsUrl="sms:"+phone+"?body="+encodeURIComponent(smsMessage);
-  const actions=p.status==="pending"?'<button class="smallbtn" onclick="reviewAffiliateApplication(\''+esc(p.id)+'\',\'approved\')">منظور کریں</button><button class="smallbtn danger" onclick="reviewAffiliateApplication(\''+esc(p.id)+'\',\'rejected\')">مسترد</button>':"";
-  return '<div class="admin-item"><div><b>'+esc(p.full_name)+'</b> <span class="pill">'+esc(p.status)+'</span><br><small>'+esc(p.phone)+' • '+esc(p.payout_method)+' • '+esc(p.payout_account_name)+' • '+esc(p.payout_account_number)+'<br>'+new Date(p.created_at).toLocaleString("ur-PK")+'</small></div><div class="row">'+actions+'<a class="smallbtn" href="'+waUrl+'" target="_blank" rel="noopener">WhatsApp</a><a class="smallbtn" href="'+smsUrl+'">SMS</a></div></div>';
+  const actions=p.status==="pending"?'<button class="smallbtn" onclick="approveAffiliateApplication(\\''+esc(p.id)+'\\')">منظوری دیں اور ڈیش بورڈ بنائیں</button><button class="smallbtn danger" onclick="reviewAffiliateApplication(\\''+esc(p.id)+'\\',\\'rejected\\')">مسترد</button>':p.status==="approved"?'<button class="smallbtn" onclick="generateAffiliateApplicationLink(\\''+esc(p.id)+'\\')">نیا ڈیش بورڈ لنک</button>':"";
+  return '<div class="admin-item" id="affApplicationRow_'+esc(p.id)+'"><div><b>'+esc(p.full_name)+'</b> <span class="pill">'+esc(p.status)+'</span><br><small>'+esc(p.phone)+' • '+esc(p.payout_method)+' • '+esc(p.payout_account_name)+' • '+esc(p.payout_account_number)+'<br>'+new Date(p.created_at).toLocaleString("ur-PK")+'</small></div><div class="row">'+actions+'</div><div id="affApplicationLinks_'+esc(p.id)+'"></div></div>';
  }).join(""):"ابھی کوئی نئی درخواست موصول نہیں ہوئی۔";
- document.getElementById("affAdminPartners").innerHTML=partners.length?partners.map(p=>'<div class="admin-item"><div><b>'+esc(p.full_name)+'</b> <span class="pill">'+esc(p.status)+'</span><br><small>'+esc(p.phone)+' • '+esc(p.payout_method)+' • '+esc(p.payout_account_name)+' • '+esc(p.payout_account_number)+' • '+esc(p.referral_code)+'</small></div><div class="row">'+(p.status!=="approved"?'<button class="smallbtn" onclick="reviewAffiliatePartner(\''+esc(p.user_id)+'\',\'approved\')">منظور کریں</button>':'')+(p.status!=="rejected"?'<button class="smallbtn" onclick="reviewAffiliatePartner(\''+esc(p.user_id)+'\',\'rejected\')">مسترد</button>':'')+(p.status!=="suspended"?'<button class="smallbtn danger" onclick="reviewAffiliatePartner(\''+esc(p.user_id)+'\',\'suspended\')">معطل</button>':'')+'</div></div>').join(""):"کوئی پارٹنر درخواست نہیں۔";
+ document.getElementById("affAdminPartners").innerHTML=partners.length?partners.map(p=>'<div class="admin-item"><div><b>'+esc(p.full_name)+'</b> <span class="pill">'+esc(p.status)+'</span><br><small>'+esc(p.phone)+' • '+esc(p.payout_method)+' • '+esc(p.payout_account_name)+' • '+esc(p.payout_account_number)+' • '+esc(p.referral_code)+'</small></div><div class="row">'+(p.status==="approved"?'<button class="smallbtn" onclick="generateAffiliatePartnerLink(\\''+esc(p.user_id)+'\\')">نیا ڈیش بورڈ لنک</button>':'')+(p.status!=="approved"?'<button class="smallbtn" onclick="reviewAffiliatePartner(\\''+esc(p.user_id)+'\\',\\'approved\\')">منظور کریں</button>':'')+(p.status!=="rejected"?'<button class="smallbtn" onclick="reviewAffiliatePartner(\\''+esc(p.user_id)+'\\',\\'rejected\\')">مسترد</button>':'')+(p.status!=="suspended"?'<button class="smallbtn danger" onclick="reviewAffiliatePartner(\\''+esc(p.user_id)+'\\',\\'suspended\\')">معطل</button>':'')+'</div><div id="affPartnerLinks_'+esc(p.user_id)+'"></div></div>').join(""):"کوئی پارٹنر درخواست نہیں۔";
  const partnerById=new Map(partners.map(p=>[p.user_id,p]));
  document.getElementById("affAdminCommissions").innerHTML=rows.length?rows.map(c=>{const partner=partnerById.get(c.partner_id);const partnerLabel=partner?(partner.full_name+" ("+partner.referral_code+")"):"پارٹنر ریکارڈ دستیاب نہیں";return '<div class="admin-item"><div><b>'+esc(c.order_no||c.order_id||"آرڈر")+'</b><br><small>پارٹنر: '+esc(partnerLabel)+' • سیل: '+fmt(c.sale_amount_pkr)+' • کمیشن: '+fmt(c.commission_amount_pkr)+' • '+esc(c.status)+'</small></div></div>'}).join(""):"ابھی کوئی کمیشن ریکارڈ نہیں۔";
  document.getElementById("affAdminPayouts").innerHTML=payouts.length?payouts.map(p=>{
@@ -1956,11 +1951,38 @@ async function loadAffiliateAdmin(){
  }).join(""):"کوئی ادائیگی درخواست نہیں۔";
  status.textContent="Affiliate ریکارڈ تازہ ہوگیا۔";
 }
+
+function affiliateShareLinks(containerId,phone,name,loginUrl){
+ const digits=String(phone||"").replace(/\\D/g,"");
+ let waNumber=digits;
+ if(waNumber.startsWith("00"))waNumber=waNumber.slice(2);
+ if(waNumber.startsWith("0"))waNumber="92"+waNumber.slice(1);
+ else if(!waNumber.startsWith("92"))waNumber="92"+waNumber;
+ const message="السلام علیکم "+name+"، لباسِ راحت کی جانب سے آپ کا پارٹنر ڈیش بورڈ فعال ہوگیا ہے۔ اپنا محفوظ لاگ اِن لنک کھولیں: "+loginUrl+" ۔ یہ لنک ایک بار استعمال ہوتا ہے؛ اسے کسی دوسرے شخص کے ساتھ شیئر نہ کریں۔";
+ const waUrl="https://wa.me/"+waNumber+"?text="+encodeURIComponent(message);
+ const smsUrl="sms:"+waNumber+"?body="+encodeURIComponent(message);
+ const box=document.getElementById(containerId);if(!box)return;
+ box.innerHTML='<div class="row"><a class="smallbtn" target="_blank" rel="noopener" href="'+esc(waUrl)+'">WhatsApp پر لنک بھیجیں</a><a class="smallbtn" href="'+esc(smsUrl)+'">SMS میں لنک بھیجیں</a></div><div class="linkbox">'+esc(loginUrl)+'</div><small>WhatsApp یا SMS کھلنے کے بعد Send دبائیں۔ لنک ایک بار استعمال ہوگا۔</small>';
+}
+async function requestAffiliateAccessLink(action,recordId,containerId){
+ if(!["owner","admin"].includes(String(currentAdminRole||"").toLowerCase()))return alert("اجازت نہیں۔");
+ const box=document.getElementById(containerId);if(box)box.textContent="محفوظ ڈیش بورڈ لنک بنایا جا رہا ہے…";
+ const r=await db.functions.invoke("affiliate-approve",{body:{action,record_id:recordId}});
+ if(r.error){if(box)box.textContent="لنک نہیں بن سکا: "+r.error.message;return alert("ڈیش بورڈ لنک نہیں بن سکا: "+r.error.message);}
+ const d=r.data||{};if(!d.login_url){if(box)box.textContent=d.error||"سرور نے لاگ اِن لنک واپس نہیں کیا۔";return;}
+ affiliateShareLinks(containerId,d.phone,d.full_name,d.login_url);
+}
+async function approveAffiliateApplication(id){
+ if(!confirm("درخواست منظور کرکے پارٹنر اکاؤنٹ اور ڈیش بورڈ بنانا چاہتے ہیں؟"))return;
+ await requestAffiliateAccessLink("approve_application",id,"affApplicationLinks_"+id);
+ await loadAffiliateAdmin();
+}
+async function generateAffiliateApplicationLink(id){await requestAffiliateAccessLink("resend_application",id,"affApplicationLinks_"+id);}
+async function generateAffiliatePartnerLink(userId){await requestAffiliateAccessLink("partner_link",userId,"affPartnerLinks_"+userId);}
 async function reviewAffiliateApplication(id,status){
  if(!["owner","admin"].includes(String(currentAdminRole||"").toLowerCase()))return alert("اجازت نہیں۔");
- if(!["approved","rejected"].includes(status))return;
- if(!confirm(status==="approved"?"اس پارٹنر درخواست کو منظور کرنا چاہتے ہیں؟":"اس درخواست کو مسترد کرنا چاہتے ہیں؟"))return;
- const r=await db.from("affiliate_applications").update({status:status,reviewed_at:new Date().toISOString(),reviewed_by:currentAdminUser.id}).eq("id",id).eq("status","pending");
+ if(status!=="rejected"||!confirm("اس پارٹنر درخواست کو مسترد کرنا چاہتے ہیں؟"))return;
+ const r=await db.from("affiliate_applications").update({status:"rejected",reviewed_at:new Date().toISOString(),reviewed_by:currentAdminUser.id}).eq("id",id).eq("status","pending");
  if(r.error)return alert("درخواست اپ ڈیٹ نہیں ہوئی: "+r.error.message);
  await loadAffiliateAdmin();
 }
