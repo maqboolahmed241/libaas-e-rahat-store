@@ -18,7 +18,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}input,selec
 <body>
 <header><h1>لباسِ راحت — Affiliate Partner</h1><p>دوستوں کے ساتھ شیئر کریں، کامیاب ڈیلیوری پر کمیشن حاصل کریں</p></header>
 <main>
-<section class="card" id="intro"><h2>پارٹنر پروگرام میں خوش آمدید</h2><div class="grid"><div class="stat">کمیشن کی شرح<b>5%</b><small>ایڈمن تبدیل کر سکتا ہے</small></div><div class="stat">کمیشن کب ملے گا؟<b>ڈیلیوری کے بعد</b><small>منسوخ آرڈر پر کمیشن نہیں</small></div><div class="stat">ادائیگی کے طریقے<b>3 طریقے</b><small>Easypaisa، JazzCash، بینک</small></div></div><p class="muted">رجسٹریشن کے بعد آپ کی درخواست ایڈمن کے پاس جائے گی۔ منظوری سے پہلے ریفرل لنک فعال نہیں ہوگا۔</p></section>
+<section class="card" id="intro"><h2>پارٹنر پروگرام میں خوش آمدید</h2><div class="grid"><div class="stat">کمیشن کی شرح<b>5%</b><small>ایڈمن تبدیل کر سکتا ہے</small></div><div class="stat">کمیشن کب ملے گا؟<b>ڈیلیوری کے بعد</b><small>منسوخ آرڈر پر کمیشن نہیں</small></div><div class="stat">ادائیگی کے طریقے<b>3 طریقے</b><small>Easypaisa، JazzCash، بینک</small></div></div><p class="muted">درخواست ایڈمن پینل میں موصول ہوگی۔ منظوری کے بعد آپ کو WhatsApp یا SMS پر محفوظ ڈیش بورڈ لنک بھیجا جائے گا۔</p></section>
 <section class="card" id="applyCard"><h2>پارٹنر بننے کی درخواست</h2><p class="muted">صرف ضروری معلومات درج کریں۔ درخواست ایڈمن پینل میں موصول ہوگی۔</p>
 <label>پورا نام</label><input id="fullName" maxlength="100" placeholder="آپ کا نام">
 <label>موبائل نمبر</label><input id="phone" inputmode="tel" maxlength="20" placeholder="03XXXXXXXXX">
@@ -26,7 +26,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}input,selec
 <label>اکاؤنٹ ہولڈر کا نام</label><input id="accountName" maxlength="100" placeholder="اکاؤنٹ پر درج نام">
 <label>اکاؤنٹ نمبر / IBAN</label><input id="accountNumber" maxlength="80" class="ltr" placeholder="والٹ نمبر یا IBAN">
 <button class="gold" id="applyBtn">درخواست جمع کریں</button><p class="muted" id="applyMsg" aria-live="polite"></p>
-<details style="margin-top:14px"><summary class="muted">پہلے سے منظور شدہ پارٹنر لاگ اِن</summary><label>ای میل</label><input id="email" type="email" autocomplete="email"><label>پاس ورڈ</label><input id="password" type="password" autocomplete="current-password"><button id="loginBtn">لاگ اِن</button><p class="muted" id="authMsg" aria-live="polite"></p><button id="signupBtn" class="hidden" type="button">اکاؤنٹ بنائیں</button></details></section>
+</section>
 <section class="hidden" id="authCard"></section>
 <section class="card hidden" id="pendingCard"><h2>درخواست موصول ہوگئی</h2><div class="notice">آپ کی پارٹنر درخواست ابھی زیرِ جائزہ ہے۔ ایڈمن کی منظوری کے بعد آپ کا ریفرل لنک اور ڈیش بورڈ فعال ہو جائے گا۔</div></section>
 <section class="card hidden" id="rejectedCard"><h2>اکاؤنٹ کی موجودہ حالت</h2><p class="notice" id="rejectedText"></p></section>
@@ -43,7 +43,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}input,selec
 <div class="foot">Libaas-e-Rahat • Affiliate Partner Program</div>
 </main>
 <script>
-if(!window.supabase||typeof window.supabase.createClient!=="function"){const m=document.getElementById("authMsg");if(m){m.textContent="Supabase لائبریری لوڈ نہیں ہوئی۔ انٹرنیٹ کنکشن چیک کرکے صفحہ دوبارہ کھولیں۔";m.className="bad";}throw new Error("Supabase JavaScript SDK failed to load");}
+if(!window.supabase||typeof window.supabase.createClient!=="function"){const m=document.getElementById("applyMsg");if(m){m.textContent="Supabase لائبریری لوڈ نہیں ہوئی۔ انٹرنیٹ کنکشن چیک کرکے صفحہ دوبارہ کھولیں۔";m.className="bad";}throw new Error("Supabase JavaScript SDK failed to load");}
 const SB_URL="https://snkojsagkwbierzrkrvv.supabase.co";
 const SB_KEY="sb_publishable_OnzZ10TSRu8t0eGJLkqkAQ_58dn-3Xu";
 const db=window.supabase.createClient(SB_URL,SB_KEY);
@@ -53,9 +53,6 @@ const money=n=>"PKR "+Number(n||0).toLocaleString("en-PK",{minimumFractionDigits
 function show(id,on=true){$(id).classList.toggle("hidden",!on)}
 function msg(id,text,bad=false){$(id).textContent=text;$(id).className=bad?"bad":"ok"}
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function setAuthMessage(t,b=false){msg("authMsg",t,b)}
-async function signup(){const email=$("email").value.trim(),password=$("password").value;if(!email||password.length<8)return setAuthMessage("درست ای میل اور کم از کم 8 حروف کا پاس ورڈ درج کریں۔",true);$("signupBtn").disabled=true;try{const r=await db.auth.signUp({email,password,options:{emailRedirectTo:location.href.split("#")[0]}});if(r.error){const e=r.error;if(/rate.?limit|too many requests/i.test(e.message||""))throw new Error("Supabase کی ای میل بھیجنے کی حد عارضی طور پر پوری ہو گئی ہے۔ کچھ دیر بعد دوبارہ کوشش کریں؛ بار بار بٹن نہ دبائیں۔ مستقل حل کے لیے ای میل SMTP ترتیب دینا ہوگا۔");throw e;}if(r.data.session){currentUser=r.data.user;await loadUser()}else setAuthMessage("اکاؤنٹ بن گیا ہے۔ ای میل میں تصدیقی لنک کھولیں، پھر اسی فارم میں لاگ اِن کریں اور درخواست جمع کریں۔")}catch(e){setAuthMessage("اکاؤنٹ نہیں بن سکا: "+e.message,true)}finally{$("signupBtn").disabled=false}}
-async function login(){const email=$("email").value.trim(),password=$("password").value;if(!email||!password)return setAuthMessage("ای میل اور پاس ورڈ درج کریں۔",true);$("loginBtn").disabled=true;try{const r=await db.auth.signInWithPassword({email,password});if(r.error)throw r.error;currentUser=r.data.user;await loadUser()}catch(e){setAuthMessage("لاگ اِن نہیں ہو سکا: "+e.message,true)}finally{$("loginBtn").disabled=false}}
 let loadUserTask=null,loadUserTaskId=null;
 async function loadUser(){
  if(!currentUser)return;
@@ -65,7 +62,7 @@ async function loadUser(){
  loadUserTask=(async()=>{
   ["applyCard","pendingCard","rejectedCard","partnerArea"].forEach(id=>show(id,false));
   show("authCard",false);show("intro",false);show("signedCard",true);
-  $("signedEmail").textContent=currentUser.email||"";
+  $("signedEmail").textContent="آپ کا پارٹنر ڈیش بورڈ سیشن فعال ہے۔";
   const p=await db.from("affiliate_partners").select("*").eq("user_id",currentUser.id).maybeSingle();
   if(p.error){console.error("Affiliate profile load failed:",p.error);msg("authMsg","Affiliate ڈیٹا لوڈ نہیں ہوا۔ دوبارہ کوشش کریں۔",true);return}
   partner=p.data;
@@ -93,7 +90,7 @@ $("commissionList").innerHTML=comm.data.length?comm.data.map(c=>'<div class="ite
  const payoutCards=await Promise.all(payouts.data.map(async p=>{let proof="";if(p.status==="paid"){proof='<div><small>Transaction ID: '+escapeHtml(p.payment_transaction_id||"درج نہیں")+'</small></div>';if(p.payment_receipt_path){const signed=await db.storage.from("affiliate-payment-receipts").createSignedUrl(p.payment_receipt_path,300);if(!signed.error)proof+='<a class="smallbtn" href="'+escapeHtml(signed.data.signedUrl)+'" target="_blank" rel="noopener">ادائیگی کی رسید دیکھیں</a>';}}return '<div class="item">'+money(p.amount_pkr)+' <span class="pill">'+escapeHtml(p.status)+'</span><br><small>'+escapeHtml(p.payout_method)+' • '+new Date(p.requested_at).toLocaleDateString("ur-PK")+'</small>'+proof+'</div>';}));$("payoutList").innerHTML=payoutCards.join("")||"ابھی کوئی ادائیگی درخواست نہیں۔";
 await loadAffiliateProducts();}
 async function withdraw(){const amount=Number($("withdrawAmount").value),method=$("withdrawMethod").value,name=$("withdrawName").value.trim(),account=$("withdrawAccount").value.trim();$("withdrawBtn").disabled=true;try{const r=await db.rpc("request_affiliate_payout",{requested_amount:amount,requested_method:method,requested_account_name:name,requested_account_number:account});if(r.error)throw r.error;msg("withdrawMsg","درخواست جمع ہوگئی۔ ایڈمن تصدیق کرے گا۔");await loadPartner()}catch(e){msg("withdrawMsg","درخواست نہیں بھیجی جا سکی: "+e.message,true)}finally{$("withdrawBtn").disabled=false}}
-$("signupBtn").onclick=signup;$("loginBtn").onclick=login;$("applyBtn").onclick=apply;$("withdrawBtn").onclick=withdraw;
+$("applyBtn").onclick=apply;$("withdrawBtn").onclick=withdraw;
 async function loadAffiliateProducts(){
  const sel=$("affiliateProductSelect");if(!sel)return;sel.innerHTML='<option value="">مصنوعات لوڈ ہو رہی ہیں…</option>';
  const r=await db.from("products").select("id,name,price,discounted_price,stock").eq("active",true).order("created_at",{ascending:false});
@@ -111,11 +108,11 @@ $("shareLink").onclick=()=>{const u=$("refLink").textContent;if(navigator.share)
 $("logoutBtn").onclick=async()=>{await db.auth.signOut();location.reload()};
 db.auth.onAuthStateChange((_event,session)=>{
  if(session?.user){currentUser=session.user;loadUser();}
- else{currentUser=null;partner=null;["signedCard","pendingCard","rejectedCard","partnerArea"].forEach(id=>show(id,false));show("authCard",true);show("applyCard",true);show("intro",true);}
+ else{currentUser=null;partner=null;["signedCard","pendingCard","rejectedCard","partnerArea"].forEach(id=>show(id,false));show("authCard",false);show("applyCard",true);show("intro",true);}
 });
 (async()=>{
  const {data,error}=await db.auth.getSession();
- if(error){setAuthMessage("سیشن چیک نہیں ہوسکا: "+error.message,true);return;}
+ if(error){msg("applyMsg","سیشن چیک نہیں ہوسکا: "+error.message,true);return;}
  if(data.session){currentUser=data.session.user;await loadUser();}
  else{
   const ref=new URLSearchParams(location.search).get("ref");
