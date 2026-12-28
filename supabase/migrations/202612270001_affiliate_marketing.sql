@@ -55,10 +55,13 @@ declare
   v_qty integer;
   v_stock integer;
 begin
+  -- Preserve the existing storefront permission model: any authenticated
+  -- account already registered in store_admins may update order status.
+  -- Affiliate administration remains restricted to owner/admin in
+  -- affiliate_is_store_admin(); do not silently remove staff order duties.
   if auth.uid() is null or not exists (
     select 1 from public.store_admins a
     where a.user_id = auth.uid()
-      and lower(coalesce(a.role,'')) in ('owner','admin')
   ) then
     raise exception 'صرف مجاز ایڈمن آرڈر کا اسٹیٹس تبدیل کر سکتا ہے';
   end if;
